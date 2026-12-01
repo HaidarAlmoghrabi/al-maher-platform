@@ -1,0 +1,35 @@
+name: al_maher_mobile
+description: Al-Maher bil-Quran student and supervisor app
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^2.6.1
+  intl: ^0.20.2
+  adhan: ^2.0.0
+  flutter_local_notifications: ^18.0.1
+  just_audio: ^0.9.46
+  record: ^6.2.1
+  video_player: ^2.9.2
+  dio: ^5.8.0
+  flutter_secure_storage: ^9.2.4
+  path_provider: ^2.1.5
+  timezone: ^0.10.0
+  showcaseview: ^5.1.0
+  package_info_plus: ^9.0.1
+  url_launcher: ^6.3.3
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+flutter:
+  uses-material-design: true
+  generate: true
+  assets:
+    - assets/images/logo.png
+    - assets/audio/

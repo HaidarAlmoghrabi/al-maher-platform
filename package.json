@@ -1,0 +1,16 @@
+{
+  "name": "al-maher-bil-quran",
+  "private": true,
+  "workspaces": [
+    "apps/api",
+    "apps/admin-web"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev -w @al-maher/api",
+    "dev:web": "npm run dev -w @al-maher/admin-web",
+    "build": "npm run build -w @al-maher/api && npm run build -w @al-maher/admin-web",
+    "type-check": "npm run type-check -w @al-maher/api && npm run type-check -w @al-maher/admin-web",
+    "lint": "npm run lint -w @al-maher/api && npm run lint -w @al-maher/admin-web",
+    "test": "npm run test -w @al-maher/api && npm run test -w @al-maher/admin-web"
+  }
+}

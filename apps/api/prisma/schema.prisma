@@ -1,0 +1,279 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  SUPERVISOR
+  STUDENT
+}
+
+enum LessonType {
+  WEEKLY
+  GENERAL
+}
+
+enum LessonAudience {
+  CIRCLE
+  ALL_STUDENTS
+}
+
+enum LessonStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum SubmissionStatus {
+  SUBMITTED
+  REVIEWED
+  NEEDS_RETRY
+  ARCHIVED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  EXCUSED
+  LATE
+}
+
+enum AnnouncementAudience {
+  CIRCLE
+  ALL_STUDENTS
+}
+
+enum DevicePlatform {
+  ANDROID
+  IOS
+  WEB
+}
+
+enum PrayerName {
+  FAJR
+  DHUHR
+  ASR
+  MAGHRIB
+  ISHA
+}
+
+enum PrayerAlertSound {
+  ADHAN
+  TONE
+  NONE
+}
+
+model User {
+  id            String   @id @default(uuid()) @db.Uuid
+  username      String   @unique
+  fullName      String
+  passwordHash  String
+  role          UserRole
+  isActive      Boolean  @default(true)
+  circleId      String?  @db.Uuid
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  circle              Circle?              @relation("CircleStudents", fields: [circleId], references: [id], onDelete: Restrict)
+  supervisedCircles   Circle[]             @relation("CircleSupervisor")
+  authoredLessons     Lesson[]             @relation("LessonCreator")
+  audioSubmissions    AudioSubmission[]    @relation("SubmissionStudent")
+  reviewedSubmissions AudioSubmission[]    @relation("SubmissionReviewer")
+  attendanceRecords   Attendance[]         @relation("AttendanceStudent")
+  markedAttendance    Attendance[]         @relation("AttendanceMarker")
+  announcements       Announcement[]       @relation("AnnouncementAuthor")
+  wisdomEntries       DailyWisdom[]         @relation("WisdomAuthor")
+  deviceTokens        DeviceToken[]
+  prayerAlerts        PrayerAlertSetting[]
+  refreshSessions     RefreshSession[]
+
+  @@index([circleId, role, isActive])
+  @@index([role, isActive])
+}
+
+model RefreshSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  tokenHash  String
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt, revokedAt])
+}
+
+model Level {
+  id        String   @id @default(uuid()) @db.Uuid
+  nameAr    String
+  nameEn    String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  circles Circle[]
+
+  @@index([isActive, sortOrder])
+}
+
+model Circle {
+  id           String   @id @default(uuid()) @db.Uuid
+  levelId      String   @db.Uuid
+  supervisorId String?  @unique @db.Uuid
+  slug         String   @unique
+  nameAr       String
+  nameEn       String
+  sortOrder    Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  level         Level          @relation(fields: [levelId], references: [id], onDelete: Restrict)
+  supervisor    User?          @relation("CircleSupervisor", fields: [supervisorId], references: [id], onDelete: SetNull)
+  students      User[]         @relation("CircleStudents")
+  lessons       Lesson[]
+  attendance    Attendance[]
+  announcements Announcement[]
+
+  @@index([levelId, isActive, sortOrder])
+  @@index([supervisorId, isActive])
+}
+
+model Lesson {
+  id              String        @id @default(uuid()) @db.Uuid
+  circleId        String?       @db.Uuid
+  createdById     String        @db.Uuid
+  type            LessonType
+  audience        LessonAudience
+  status          LessonStatus  @default(DRAFT)
+  titleAr         String
+  titleEn         String
+  descriptionAr   String?
+  descriptionEn   String?
+  weekOf          DateTime?     @db.Date
+  quranStartPage  Int?
+  quranEndPage    Int?
+  videoStorageKey String?
+  publishedAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  circle      Circle?           @relation(fields: [circleId], references: [id], onDelete: Restrict)
+  createdBy   User              @relation("LessonCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  submissions AudioSubmission[]
+
+  @@unique([circleId, weekOf])
+  @@index([circleId, status, publishedAt])
+  @@index([audience, status, publishedAt])
+  @@index([weekOf])
+}
+
+model AudioSubmission {
+  id              String           @id @default(uuid()) @db.Uuid
+  lessonId        String           @db.Uuid
+  studentId       String           @db.Uuid
+  reviewedById    String?          @db.Uuid
+  storageKey      String
+  durationSeconds Int?
+  status          SubmissionStatus @default(SUBMITTED)
+  feedback        String?
+  submittedAt     DateTime         @default(now())
+  reviewedAt      DateTime?
+  expiresAt       DateTime         @default(dbgenerated("(CURRENT_TIMESTAMP + interval '6 months')"))
+  archivedAt      DateTime?
+
+  lesson     Lesson @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+  student    User   @relation("SubmissionStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  reviewedBy User?  @relation("SubmissionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([studentId, submittedAt])
+  @@index([lessonId, submittedAt])
+  @@index([reviewedById, status, submittedAt])
+  @@index([expiresAt, archivedAt])
+}
+
+model Attendance {
+  id          String           @id @default(uuid()) @db.Uuid
+  circleId    String           @db.Uuid
+  studentId   String           @db.Uuid
+  markedById  String           @db.Uuid
+  sessionDate DateTime         @db.Date
+  status      AttendanceStatus
+  note        String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  circle   Circle @relation(fields: [circleId], references: [id], onDelete: Restrict)
+  student  User   @relation("AttendanceStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  markedBy User   @relation("AttendanceMarker", fields: [markedById], references: [id], onDelete: Restrict)
+
+  @@unique([studentId, sessionDate])
+  @@index([circleId, sessionDate, status])
+}
+
+model Announcement {
+  id          String               @id @default(uuid()) @db.Uuid
+  circleId    String?              @db.Uuid
+  createdById String               @db.Uuid
+  audience    AnnouncementAudience
+  titleAr     String
+  titleEn     String
+  bodyAr      String
+  bodyEn      String
+  publishAt   DateTime?
+  publishedAt DateTime?
+  createdAt   DateTime             @default(now())
+
+  circle    Circle? @relation(fields: [circleId], references: [id], onDelete: Restrict)
+  createdBy User    @relation("AnnouncementAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([circleId, publishedAt])
+  @@index([audience, publishedAt])
+  @@index([publishAt])
+}
+
+model DailyWisdom {
+  id          String   @id @default(uuid()) @db.Uuid
+  date        DateTime @unique @db.Date
+  createdById String   @db.Uuid
+  textAr      String
+  textEn      String
+  sourceAr    String?
+  sourceEn    String?
+  createdAt   DateTime @default(now())
+
+  createdBy User @relation("WisdomAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+}
+
+model DeviceToken {
+  id         String         @id @default(uuid()) @db.Uuid
+  userId     String         @db.Uuid
+  token      String         @unique
+  platform   DevicePlatform
+  lastSeenAt DateTime       @default(now())
+  createdAt  DateTime       @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, platform])
+}
+
+model PrayerAlertSetting {
+  id      String           @id @default(uuid()) @db.Uuid
+  userId  String           @db.Uuid
+  prayer  PrayerName
+  enabled Boolean          @default(true)
+  sound   PrayerAlertSound @default(ADHAN)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, prayer])
+}
