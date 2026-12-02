@@ -155,6 +155,7 @@ const openApi = {
     "/circles/{id}": { patch: { summary: "Update a circle (admin)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Updated" } } } },
     "/users": { get: { summary: "List students in the caller's scope", security: [{ bearerAuth: [] }], responses: { "200": { description: "Paginated users" } } }, post: { summary: "Create a student or supervisor account", security: [{ bearerAuth: [] }], responses: { "201": { description: "Created" } } } },
     "/users/{id}/status": { patch: { summary: "Enable or disable a supervisor account (admin)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Updated" } } } },
+    "/users/{id}/password": { patch: { summary: "Change a lower-level account password (super admin)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Password changed" } } } },
     "/lessons": { get: { summary: "List lessons with pagination", security: [{ bearerAuth: [] }], responses: { "200": { description: "Lessons" } } } },
     "/uploads/presign": { post: { summary: "Create a short-lived media upload URL", security: [{ bearerAuth: [] }], responses: { "200": { description: "Upload key and URL" } } } },
     "/media/playback-url": { get: { summary: "Create a short-lived URL for a visible lesson video", security: [{ bearerAuth: [] }], responses: { "200": { description: "Video URL" } } } },
@@ -380,6 +381,20 @@ app.patch("/users/:id/status", allowRoles(UserRole.SUPER_ADMIN), asyncRoute(asyn
     data: { isActive: input.isActive },
     select: { id: true, username: true, fullName: true, role: true, isActive: true, circleId: true },
   }));
+}));
+app.patch("/users/:id/password", allowRoles(UserRole.SUPER_ADMIN), asyncRoute(async (req, res) => {
+  const input = z.object({ password: z.string().min(10).max(128) }).parse(req.body);
+  const user = await prisma.user.findUnique({ where: { id: req.params.id } });
+  if (!user) return res.status(404).json({ error: "User account not found" });
+  if (user.role === UserRole.SUPER_ADMIN) {
+    return res.status(403).json({ error: "Only the highest administrator can change another administrator password" });
+  }
+  const updated = await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordHash: await hashPassword(input.password) },
+    select: { id: true, username: true, fullName: true, role: true },
+  });
+  return res.json(updated);
 }));
 
 app.get("/lessons", asyncRoute(async (req, res) => {

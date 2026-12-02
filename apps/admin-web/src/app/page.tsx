@@ -7,6 +7,8 @@ import "driver.js/dist/driver.css";
 import { QRCodeSVG } from "qrcode.react";
 import arabicMessages from "../../messages/ar.json";
 import englishMessages from "../../messages/en.json";
+import { fetchSurah, QURAN_SURAHS, QuranSurah } from "./lib/quran";
+import { getNextPrayer, getPrayerDay, PrayerKey } from "./lib/prayer";
 
 type Locale = "ar" | "en";
 type SessionUser = { id: string; username: string; fullName: string; role: "SUPER_ADMIN" | "SUPERVISOR" | "STUDENT"; circleId: string | null };
@@ -29,7 +31,12 @@ type Lesson = { id: string; titleAr: string; titleEn: string; weekOf: string | n
 type AttendanceEntry = { id: string; status: string; sessionDate: string; student: { fullName: string }; circle: Circle };
 type Announcement = { id: string; titleAr: string; titleEn: string; bodyAr: string; bodyEn: string };
 type Page<T> = { items: T[]; total: number };
-type Section = "overview" | "students" | "lessons" | "attendance" | "announcements" | "organization";
+type Section = "overview" | "quran" | "calendar" | "students" | "lessons" | "attendance" | "announcements" | "organization";
+type InstallPrompt = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+type StandaloneNavigator = Navigator & { standalone?: boolean };
 
 const translations = {
   ar: arabicMessages,
@@ -80,6 +87,21 @@ export default function Home() {
   const [section, setSection] = useState<Section>("overview");
   const [organizationTab, setOrganizationTab] = useState<"levels" | "circles" | "supervisors" | "qr">("levels");
   const [qrUrl, setQrUrl] = useState("/download");
+  const [standaloneMode, setStandaloneMode] = useState<boolean | null>(null);
+  const [continueInBrowser, setContinueInBrowser] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [showStudentPassword, setShowStudentPassword] = useState(false);
+  const [showSupervisorPassword, setShowSupervisorPassword] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  const [calendarDate, setCalendarDate] = useState(() => new Date());
+  const [quranSearch, setQuranSearch] = useState("");
+  const [selectedSurah, setSelectedSurah] = useState(1);
+  const [quranFontSize, setQuranFontSize] = useState(30);
+  const [quranSurah, setQuranSurah] = useState<QuranSurah | null>(null);
+  const [quranLoading, setQuranLoading] = useState(false);
+  const [quranError, setQuranError] = useState("");
+  const [passwordUser, setPasswordUser] = useState<Student | Supervisor | null>(null);
   const t = useMemo(() => translations[locale], [locale]);
 
   const request = useCallback(async <T,>(
@@ -142,23 +164,32 @@ export default function Home() {
     try {
       setToken(accessToken);
       const me = await request<SessionUser>("/me", {}, accessToken);
-      if (me.role === "STUDENT") throw new Error(t.studentDashboardDenied);
-      const [userPage, lessonPage, circlePage, attendancePage, announcementPage, levelPage] = await Promise.all([
-        request<Page<Student>>("/users?limit=100", {}, accessToken),
-        request<Page<Lesson>>("/lessons?limit=100", {}, accessToken),
-        request<Page<Circle>>("/circles?limit=100", {}, accessToken),
-        request<Page<AttendanceEntry>>("/attendance?limit=100", {}, accessToken),
-        request<Page<Announcement>>("/announcements?limit=100", {}, accessToken),
-        request<Page<Level>>("/levels?limit=100", {}, accessToken),
-      ]);
       setUser(me);
-      setStudents(userPage.items.filter((item) => item.role === "STUDENT"));
-      setSupervisors(userPage.items.filter((item): item is Supervisor => item.role === "SUPERVISOR"));
+      const [lessonPage, announcementPage] = await Promise.all([
+        request<Page<Lesson>>("/lessons?limit=100", {}, accessToken),
+        request<Page<Announcement>>("/announcements?limit=100", {}, accessToken),
+      ]);
       setLessons(lessonPage.items);
-      setCircles(circlePage.items);
-      setLevels(levelPage.items);
-      setAttendance(attendancePage.items);
       setAnnouncements(announcementPage.items);
+      if (me.role !== "STUDENT") {
+        const [userPage, circlePage, attendancePage, levelPage] = await Promise.all([
+          request<Page<Student>>("/users?limit=100", {}, accessToken),
+          request<Page<Circle>>("/circles?limit=100", {}, accessToken),
+          request<Page<AttendanceEntry>>("/attendance?limit=100", {}, accessToken),
+          request<Page<Level>>("/levels?limit=100", {}, accessToken),
+        ]);
+        setStudents(userPage.items.filter((item) => item.role === "STUDENT"));
+        setSupervisors(userPage.items.filter((item): item is Supervisor => item.role === "SUPERVISOR"));
+        setCircles(circlePage.items);
+        setLevels(levelPage.items);
+        setAttendance(attendancePage.items);
+      } else {
+        setStudents([]);
+        setSupervisors([]);
+        setCircles([]);
+        setLevels([]);
+        setAttendance([]);
+      }
       setLoginError("");
     } catch (error) {
       localStorage.removeItem("al-maher-token");
@@ -169,7 +200,7 @@ export default function Home() {
     } finally {
       setBusy(false);
     }
-  }, [request, t.error, t.studentDashboardDenied]);
+  }, [request, t.error]);
 
   const startTour = useCallback(() => {
     if (!user) return;
@@ -191,6 +222,33 @@ export default function Home() {
   useEffect(() => {
     setQrUrl(`${window.location.origin}/download`);
   }, []);
+
+  useEffect(() => {
+    const standalone = window.matchMedia("(display-mode: standalone)").matches
+      || (navigator as StandaloneNavigator).standalone === true;
+    setStandaloneMode(standalone);
+    const onBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as InstallPrompt);
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+    return () => window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (section !== "quran") return;
+    setQuranLoading(true);
+    setQuranError("");
+    void fetchSurah(selectedSurah)
+      .then(setQuranSurah)
+      .catch((error: unknown) => setQuranError(error instanceof Error ? error.message : t.error))
+      .finally(() => setQuranLoading(false));
+  }, [section, selectedSurah, t.error]);
 
   useEffect(() => {
     const saved = localStorage.getItem("al-maher-token");
@@ -250,6 +308,25 @@ export default function Home() {
       setShowStudentForm(false);
       setNotice(t.success);
       if (token) await loadDashboard(token);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : t.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeUserPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!passwordUser) return;
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    try {
+      await request(`/users/${passwordUser.id}/password`, {
+        method: "PATCH",
+        body: JSON.stringify({ password: form.get("password") }),
+      });
+      setPasswordUser(null);
+      setNotice(t.passwordChanged);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : t.error);
     } finally {
@@ -518,6 +595,54 @@ export default function Home() {
           body: JSON.stringify({ refreshToken }),
         });
       }
+
+      async function installPwa() {
+        if (!installPrompt) return;
+        await installPrompt.prompt();
+        await installPrompt.userChoice;
+        setInstallPrompt(null);
+      }
+
+      if (standaloneMode === null) {
+        return <main className="shell dark auth-shell"><div className="splash-loader"><Image src="/logo.png" width={112} height={112} alt="" /></div></main>;
+      }
+
+      if (!standaloneMode && !continueInBrowser) {
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+          || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        return (
+          <main className={dark ? "shell dark install-shell" : "shell light install-shell"} dir={locale === "ar" ? "rtl" : "ltr"}>
+            <article className="install-card">
+              <div className="install-orbit"><Image src="/logo.png" width={112} height={112} alt="" className="install-logo" priority /></div>
+              <p className="install-eyebrow">{t.mosque}</p>
+              <h1>{t.downloadPageTitle}</h1>
+              <p className="install-description">{t.installWelcomeDescription}</p>
+              {isIOS ? (
+                <div className="ios-install-guide">
+                  <strong>{t.installIos}</strong>
+                  <p>{t.iosStepOne}</p>
+                  <p>{t.iosStepTwo}</p>
+                  <p>{t.iosStepThree}</p>
+                </div>
+              ) : (
+                <>
+                  <button className="primary-button install-button" onClick={() => void installPwa()} disabled={!installPrompt}>
+                    {installPrompt ? t.installPwa : t.installHint}
+                  </button>
+                  {installPrompt && <p className="install-support">{t.installPwaHint}</p>}
+                </>
+              )}
+              <button type="button" className="continue-browser" onClick={() => setContinueInBrowser(true)}>
+                {t.continueInBrowser}
+              </button>
+              <div className="auth-controls">
+                <button type="button" className="language-button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? t.englishShort : t.arabicShort}</button>
+                <button type="button" className="icon-button" onClick={() => setDark(!dark)}>{dark ? "☼" : "☾"}</button>
+              </div>
+            </article>
+          </main>
+        );
+      }
     } catch (error) {
       setNotice(error instanceof Error ? error.message : t.error);
     } finally {
@@ -534,10 +659,21 @@ export default function Home() {
   const weekday = new Intl.DateTimeFormat(locale === "ar" ? "ar-SY" : "en-US", {
     weekday: "long", timeZone: "Asia/Damascus",
   }).format(new Date());
-  const hijriYear = new Intl.DateTimeFormat(t.hijriCalendar, {
-    year: "numeric", timeZone: "Asia/Damascus",
-  }).format(new Date());
-  const prayerNames = [t.prayerFajr, t.prayerSunrise, t.prayerDhuhr, t.prayerAsr, t.prayerMaghrib, t.prayerIsha];
+  const hijriDate = new Intl.DateTimeFormat(locale === "ar" ? "ar-SY-u-ca-islamic" : "en-US-u-ca-islamic", {
+    weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Damascus",
+  }).format(now);
+  const damascusPrayers = getPrayerDay(now);
+  const nextPrayer = getNextPrayer(now, damascusPrayers);
+  const prayerEntries: { key: PrayerKey; label: string; time: Date }[] = [
+    { key: "fajr", label: t.prayerFajr, time: damascusPrayers.fajr },
+    { key: "sunrise", label: t.prayerSunrise, time: damascusPrayers.sunrise },
+    { key: "dhuhr", label: t.prayerDhuhr, time: damascusPrayers.dhuhr },
+    { key: "asr", label: t.prayerAsr, time: damascusPrayers.asr },
+    { key: "maghrib", label: t.prayerMaghrib, time: damascusPrayers.maghrib },
+    { key: "isha", label: t.prayerIsha, time: damascusPrayers.isha },
+  ];
+  const countdownSeconds = nextPrayer ? Math.max(0, Math.floor((nextPrayer.time.getTime() - now.getTime()) / 1000)) : 0;
+  const countdown = `${Math.floor(countdownSeconds / 3600).toString().padStart(2, "0")}:${Math.floor((countdownSeconds % 3600) / 60).toString().padStart(2, "0")}:${(countdownSeconds % 60).toString().padStart(2, "0")}`;
 
   if (!user) {
     return (
@@ -547,7 +683,7 @@ export default function Home() {
           <h1>{t.login}</h1>
           <p>{t.mosque}</p>
           <label>{t.username}<input name="username" autoComplete="username" required minLength={3} /></label>
-          <label>{t.password}<input name="password" type="password" autoComplete="current-password" required /></label>
+          <label>{t.password}<span className="password-field"><input name="password" type={showLoginPassword ? "text" : "password"} autoComplete="current-password" required /><button type="button" className="password-toggle" aria-label={showLoginPassword ? t.hidePassword : t.showPassword} onClick={() => setShowLoginPassword((value) => !value)}>{showLoginPassword ? "◉" : "◌"}</button></span></label>
           {loginError && <p className="error-message" role="alert">{loginError}</p>}
           <button className="primary-button" disabled={busy}>{busy ? t.loading : t.signIn}</button>
           <div className="auth-controls">
@@ -561,6 +697,8 @@ export default function Home() {
 
   const nav: { id: Section; label: string }[] = [
     { id: "overview", label: t.overview },
+    { id: "quran", label: t.quran },
+    { id: "calendar", label: t.fullCalendar },
     { id: "students", label: t.students },
     { id: "lessons", label: t.lessons },
     { id: "attendance", label: t.attendance },
@@ -574,7 +712,7 @@ export default function Home() {
       <aside className="sidebar">
         <div className="brand"><Image src="/logo.png" width={52} height={52} alt="" className="logo" /><div><strong>{t.title}</strong><span>{t.mosque}</span></div></div>
         <nav aria-label={t.mainNavigation}>
-          {nav.map((item, index) => <button data-tour={item.id === "lessons" ? "lessons" : item.id === "attendance" ? "practice" : item.id === "announcements" ? "announcements" : undefined} className={`nav-item ${section === item.id ? "active" : ""}`} key={item.id} onClick={() => setSection(item.id)}><span className="nav-icon">{["⌂", "♙", "▤", "✓", "◉", "⚙"][index]}</span>{item.label}</button>)}
+          {nav.map((item, index) => <button data-tour={item.id === "lessons" ? "lessons" : item.id === "attendance" ? "practice" : item.id === "announcements" ? "announcements" : undefined} className={`nav-item ${section === item.id ? "active" : ""}`} key={item.id} onClick={() => setSection(item.id)}><span className="nav-icon">{["⌂", "۞", "◷", "♙", "▤", "✓", "◉", "⚙"][index]}</span>{item.label}</button>)}
         </nav>
         <button className="logout-button" onClick={() => void logout()}>{t.logout}</button>
         <div className="sidebar-footer">{t.mosque}</div>
@@ -598,9 +736,9 @@ export default function Home() {
           {loginError && <div className="error-message" role="alert">{loginError}</div>}
           {section === "overview" && <>
           <section className="calendar-card" data-tour="calendar" aria-label={date}>
-            <div className="calendar-top"><span className="location">◉ {t.location}</span><span className="hijri">{hijriYear} {t.hijriSuffix}</span></div>
-            <div className="calendar-main"><span className="ornament">{weekday || t.friday}</span><strong>{date}</strong><span className="next-prayer">{t.nextPrayerInfo}</span></div>
-            <div className="prayer-strip">{prayerNames.map((name) => <div className="prayer" key={name}><span>{name}</span><b>—:—</b></div>)}</div>
+            <div className="calendar-top"><span className="location">◉ {t.location}</span><span className="hijri">{hijriDate}</span></div>
+            <div className="calendar-main"><span className="ornament">{weekday || t.friday}</span><strong>{date}</strong><span className="next-prayer">{nextPrayer ? `${t.nextPrayer}: ` : ""}{nextPrayer && prayerEntries.find((entry) => entry.key === nextPrayer.key)?.label}<b>{nextPrayer ? countdown : ""}</b></span></div>
+            <div className="prayer-strip">{prayerEntries.map((entry) => <div className={`prayer ${nextPrayer?.key === entry.key ? "next" : ""}`} key={entry.key}><span>{entry.label}</span><b>{entry.time.toLocaleTimeString(locale === "ar" ? "ar-SY" : "en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Damascus" })}</b></div>)}</div>
           </section>
           <div className="section-heading"><h2>{t.overview}</h2><span className="muted">{t.subtitle}</span></div>
           <div className="stats">
@@ -616,9 +754,81 @@ export default function Home() {
             {user.role === "SUPERVISOR" && <button className="action-card" onClick={() => void sendReminder()} disabled={busy}><span>◷</span><strong>{t.sendReminder}</strong><small>{t.notifyCircle}</small></button>}
           </div>
           </>}
+          {section === "calendar" && <section className="calendar-section section-enter">
+            <div className="section-heading"><h2>{t.fullCalendar}</h2><div className="calendar-controls">
+              <button className="secondary-button" type="button" onClick={() => setCalendarDate((date) => new Date(date.getFullYear(), date.getMonth() - 1, 1))}>‹</button>
+              <strong>{new Intl.DateTimeFormat(locale === "ar" ? "ar-SY" : "en-US", { month: "long", year: "numeric", timeZone: "Asia/Damascus" }).format(calendarDate)}</strong>
+              <button className="secondary-button" type="button" onClick={() => setCalendarDate((date) => new Date(date.getFullYear(), date.getMonth() + 1, 1))}>›</button>
+            </div></div>
+            <div className="month-calendar">
+              {(() => {
+                const year = calendarDate.getFullYear();
+                const month = calendarDate.getMonth();
+                const start = new Date(year, month, 1);
+                const daysInMonth = new Date(year, month + 1, 0).getDate();
+                const offset = (start.getDay() + 6) % 7;
+                const cells: (Date | null)[] = [
+                  ...Array.from({ length: offset }, () => null),
+                  ...Array.from({ length: daysInMonth }, (_, index) => new Date(year, month, index + 1)),
+                ];
+                while (cells.length % 7) cells.push(null);
+                return cells.map((day, index) => {
+                  if (!day) return <div className="month-day empty" key={`empty-${index}`} />;
+                  const prayers = getPrayerDay(day);
+                  const hijri = new Intl.DateTimeFormat(locale === "ar" ? "ar-SY-u-ca-islamic" : "en-US-u-ca-islamic", { day: "numeric", month: "short", timeZone: "Asia/Damascus" }).format(day);
+                  const isToday = day.toDateString() === now.toDateString();
+                  return <button type="button" className={`month-day ${isToday ? "today" : ""}`} key={day.toISOString()} onClick={() => setCalendarDate(day)}>
+                    <span className="month-day-number">{day.getDate()}</span>
+                    <small>{hijri}</small>
+                    <b>{prayers.fajr.toLocaleTimeString("ar-SY", { hour: "2-digit", minute: "2-digit", hour12: false })}</b>
+                  </button>;
+                });
+              })()}
+            </div>
+          </section>}
+          {section === "quran" && <section className="quran-section section-enter">
+            <div className="section-heading quran-heading">
+              <div><h2>{t.quran}</h2><p className="muted">{t.quranSubtitle}</p></div>
+              <div className="font-controls">
+                <button type="button" className="secondary-button" onClick={() => setQuranFontSize((value) => Math.max(22, value - 2))}>A−</button>
+                <button type="button" className="secondary-button" onClick={() => setQuranFontSize((value) => Math.min(42, value + 2))}>A+</button>
+              </div>
+            </div>
+            <div className="quran-layout">
+              <aside className="surah-index">
+                <input className="surah-search" value={quranSearch} onChange={(event) => setQuranSearch(event.target.value)} placeholder={t.searchSurah} />
+                <div className="surah-list">
+                  {QURAN_SURAHS.filter((surah) => `${surah.number} ${surah.arabicName} ${surah.englishName}`.toLowerCase().includes(quranSearch.toLowerCase())).map((surah) => <button type="button" className={`surah-item ${selectedSurah === surah.number ? "active" : ""}`} key={surah.number} onClick={() => setSelectedSurah(surah.number)}>
+                    <span className="surah-number">{surah.number}</span>
+                    <span><strong>{surah.arabicName}</strong><small>{surah.englishName} · {surah.ayahCount} {t.ayahs}</small></span>
+                    <small>{surah.revelationType === "Meccan" ? t.meccan : t.medinan}</small>
+                  </button>)}
+                </div>
+              </aside>
+              <article className="quran-reader">
+                <div className="reader-toolbar">
+                  <button type="button" className="secondary-button" disabled={selectedSurah <= 1} onClick={() => setSelectedSurah((number) => number - 1)}>›</button>
+                  <button type="button" className="resume-button" onClick={() => {
+                    const saved = localStorage.getItem("al-maher:quran:bookmark");
+                    if (saved) {
+                      const bookmark = JSON.parse(saved) as { surah: number; ayah: number };
+                      setSelectedSurah(bookmark.surah);
+                      window.setTimeout(() => document.getElementById(`ayah-${bookmark.ayah}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 350);
+                    }
+                  }}>{t.resumeReading}</button>
+                  <button type="button" className="secondary-button" disabled={selectedSurah >= 114} onClick={() => setSelectedSurah((number) => number + 1)}>‹</button>
+                </div>
+                {quranLoading ? <div className="quran-loading">{t.loadingQuran}</div> : quranError ? <div className="error-message">{quranError}</div> : quranSurah && <div className="quran-ayahs" style={{ fontSize: `${quranFontSize}px` }}>
+                  <div className="surah-title">سورة {quranSurah.name}</div>
+                  {selectedSurah !== 9 && <div className="basmallah">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>}
+                  {quranSurah.ayahs.map((ayah) => <span id={`ayah-${ayah.numberInSurah}`} className="quran-ayah" key={ayah.number} onClick={() => localStorage.setItem("al-maher:quran:bookmark", JSON.stringify({ surah: selectedSurah, ayah: ayah.numberInSurah }))}>{ayah.text} <b>{ayah.numberInSurah}</b></span>)}
+                </div>}
+              </article>
+            </div>
+          </section>}
           {section === "students" && <section className="data-section">
             <div className="section-heading"><h2>{t.students}</h2><button className="primary-button" onClick={() => setShowStudentForm(true)}>{t.addStudent}</button></div>
-            {students.length === 0 ? <p className="muted">{t.noStudents}</p> : <div className="data-list">{students.map((student) => <article className="data-row" key={student.id}><div><strong>{student.fullName}</strong><small>{student.username}</small></div><span>{student.isActive === false ? t.archived : t.active}</span></article>)}</div>}
+            {students.length === 0 ? <p className="muted">{t.noStudents}</p> : <div className="data-list">{students.map((student) => <article className="data-row" key={student.id}><div><strong>{student.fullName}</strong><small>{student.username}</small></div><div className="row-actions"><span>{student.isActive === false ? t.archived : t.active}</span>{user.role === "SUPER_ADMIN" && <button type="button" className="secondary-button" onClick={() => setPasswordUser(student)}>{t.changePassword}</button>}</div></article>)}</div>}
           </section>}
           {section === "lessons" && <section className="data-section">
             <div className="section-heading"><h2>{t.lessons}</h2><button className="primary-button" onClick={() => setShowLessonForm(true)}>{t.createLesson}</button></div>
@@ -636,7 +846,7 @@ export default function Home() {
             <h2>{t.addStudent}</h2>
             <label>{t.fullName}<input name="fullName" required /></label>
             <label>{t.username}<input name="username" required minLength={3} autoComplete="off" /></label>
-            <label>{t.password}<input name="password" type="password" required minLength={10} autoComplete="new-password" /></label>
+            <label>{t.password}<span className="password-field"><input name="password" type={showStudentPassword ? "text" : "password"} required minLength={10} autoComplete="new-password" /><button type="button" className="password-toggle" aria-label={showStudentPassword ? t.hidePassword : t.showPassword} onClick={() => setShowStudentPassword((value) => !value)}>{showStudentPassword ? "◉" : "◌"}</button></span></label>
             {user.role === "SUPER_ADMIN" && <label>{t.selectCircle}<select name="circleId" required>{circles.map((circle) => <option value={circle.id} key={circle.id}>{locale === "ar" ? circle.nameAr : circle.nameEn}</option>)}</select></label>}
             <div className="form-actions"><button type="button" className="secondary-button" onClick={() => setShowStudentForm(false)}>{t.cancel}</button><button className="primary-button" disabled={busy}>{busy ? t.loading : t.save}</button></div>
           </form></div>}
@@ -691,7 +901,7 @@ export default function Home() {
             </>}
             {organizationTab === "supervisors" && <>
               <div className="section-heading"><h2>{t.supervisors}</h2><button className="primary-button" onClick={() => setShowSupervisorForm(true)}>{t.createSupervisor}</button></div>
-              {supervisors.length === 0 ? <p className="muted">{t.noSupervisors}</p> : <div className="data-list">{supervisors.map((supervisor) => <article className="data-row" key={supervisor.id}><div><strong>{supervisor.fullName}</strong><small>{supervisor.username} · {circles.find((circle) => circle.supervisorId === supervisor.id)?.nameAr ?? t.unassigned}</small></div><button className="secondary-button" disabled={busy} onClick={() => void setOrganizationItemActive(`/users/${supervisor.id}/status`, supervisor.isActive === false)}>{supervisor.isActive === false ? t.activate : t.deactivate}</button></article>)}</div>}
+              {supervisors.length === 0 ? <p className="muted">{t.noSupervisors}</p> : <div className="data-list">{supervisors.map((supervisor) => <article className="data-row" key={supervisor.id}><div><strong>{supervisor.fullName}</strong><small>{supervisor.username} · {circles.find((circle) => circle.supervisorId === supervisor.id)?.nameAr ?? t.unassigned}</small></div><div className="row-actions"><button type="button" className="secondary-button" onClick={() => setPasswordUser(supervisor)}>{t.changePassword}</button><button className="secondary-button" disabled={busy} onClick={() => void setOrganizationItemActive(`/users/${supervisor.id}/status`, supervisor.isActive === false)}>{supervisor.isActive === false ? t.activate : t.deactivate}</button></div></article>)}</div>}
             </>}
             {organizationTab === "qr" && <article className="qr-card" id="tour-download-qr">
               <div><h3>{t.downloadTitle}</h3><p className="muted">{t.downloadHint}</p><code>{qrUrl}</code></div>
@@ -719,11 +929,17 @@ export default function Home() {
             <h2>{t.createSupervisor}</h2>
             <label>{t.fullName}<input name="fullName" required /></label>
             <label>{t.username}<input name="username" required minLength={3} autoComplete="off" /></label>
-            <label>{t.password}<input name="password" type="password" required minLength={10} autoComplete="new-password" /></label>
+            <label>{t.password}<span className="password-field"><input name="password" type={showSupervisorPassword ? "text" : "password"} required minLength={10} autoComplete="new-password" /><button type="button" className="password-toggle" aria-label={showSupervisorPassword ? t.hidePassword : t.showPassword} onClick={() => setShowSupervisorPassword((value) => !value)}>{showSupervisorPassword ? "◉" : "◌"}</button></span></label>
             <p className="muted">{t.supervisorCreatedHint}</p>
             <div className="form-actions"><button type="button" className="secondary-button" onClick={() => setShowSupervisorForm(false)}>{t.cancel}</button><button className="primary-button" disabled={busy}>{t.save}</button></div>
           </form></div>}
-          <div className="mobile-nav">{nav.map((item, index) => <button type="button" data-tour={item.id === "lessons" ? "lessons" : item.id === "attendance" ? "practice" : item.id === "announcements" ? "announcements" : undefined} aria-label={item.label} className={section === item.id ? "mobile-active" : ""} key={item.id} onClick={() => setSection(item.id)}>{["⌂", "♙", "▤", "✓", "◉", "⚙"][index]}</button>)}</div>
+          {passwordUser && <div className="modal-backdrop" role="presentation"><form className="student-form" onSubmit={changeUserPassword}>
+            <h2>{t.changePassword}</h2>
+            <p className="muted">{passwordUser.fullName} · {passwordUser.username}</p>
+            <label>{t.newPassword}<span className="password-field"><input name="password" type="password" required minLength={10} autoComplete="new-password" /><button type="button" className="password-toggle" aria-label={t.showPassword} onClick={(event) => { const input = event.currentTarget.previousElementSibling as HTMLInputElement | null; if (input) input.type = input.type === "password" ? "text" : "password"; }}>{t.showPassword}</button></span></label>
+            <div className="form-actions"><button type="button" className="secondary-button" onClick={() => setPasswordUser(null)}>{t.cancel}</button><button className="primary-button" disabled={busy}>{t.savePassword}</button></div>
+          </form></div>}
+          <div className="mobile-nav">{nav.map((item, index) => <button type="button" data-tour={item.id === "lessons" ? "lessons" : item.id === "attendance" ? "practice" : item.id === "announcements" ? "announcements" : undefined} aria-label={item.label} className={section === item.id ? "mobile-active" : ""} key={item.id} onClick={() => setSection(item.id)}>{["⌂", "۞", "◷", "♙", "▤", "✓", "◉", "⚙"][index]}</button>)}</div>
         </div>
       </section>
     </main>

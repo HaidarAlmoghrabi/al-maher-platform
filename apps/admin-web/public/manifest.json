@@ -2,7 +2,7 @@
   "name": "الماهر بالقرآن — جامع الإيمان",
   "short_name": "الماهر",
   "description": "إدارة دورة الماهر بالقرآن — جامع الإيمان، المزرعة",
-  "start_url": "/download",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#121212",

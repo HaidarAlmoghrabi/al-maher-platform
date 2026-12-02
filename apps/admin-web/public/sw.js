@@ -1,5 +1,5 @@
 const CACHE_NAME = "al-maher-shell-v1";
-const SHELL_URLS = ["/download", "/manifest.json", "/logo.png"];
+const SHELL_URLS = ["/", "/download", "/manifest.json", "/logo.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -30,7 +30,7 @@ self.addEventListener("fetch", (event) => {
       const copy = response.clone();
       void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
       return response;
-    }).catch(async () => (await caches.match(request)) ?? (await caches.match("/download"))));
+    }).catch(async () => (await caches.match(request)) ?? (await caches.match("/")) ?? (await caches.match("/download"))));
     return;
   }
   if (url.pathname.startsWith("/_next/static/") || SHELL_URLS.includes(url.pathname)) {

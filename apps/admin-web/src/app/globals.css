@@ -104,6 +104,59 @@ h1 { margin:7px 0; font-size:26px; } .welcome p:last-child { color:var(--muted);
 .download-steps h2 { margin:0 0 4px; color:var(--gold); font-size:16px; }
 .download-steps p { line-height:1.6; }
 .download-language { justify-self:end; }
+.password-field { position:relative; display:block; }
+.password-field input { width:100%; padding-inline-end:48px; }
+.password-toggle { position:absolute; inset-inline-end:8px; top:50%; transform:translateY(-50%); width:34px; height:34px; border:0; border-radius:8px; background:transparent; color:var(--gold); }
+.install-shell { align-items:center; justify-content:center; padding:24px; overflow:hidden; }
+.install-card { width:min(92vw,470px); display:grid; justify-items:center; gap:16px; text-align:center; padding:38px 30px 24px; border:1px solid var(--gold-soft); border-radius:28px; background:radial-gradient(circle at 50% 0,#d4af3724,transparent 36%),var(--surface); box-shadow:0 25px 90px #0007; animation:cardEnter .7s cubic-bezier(.2,.8,.2,1) both; }
+.install-orbit { width:148px; height:148px; display:grid; place-items:center; border:1px solid var(--gold-soft); border-radius:50%; box-shadow:0 0 40px #d4af3733; animation:pulseGold 3s ease-in-out infinite; }
+.install-logo { border-radius:50%; }
+.install-eyebrow { color:var(--gold) !important; letter-spacing:.08em; }
+.install-card h1 { margin:0; font-size:28px; }
+.install-description,.install-support { color:var(--muted); line-height:1.8; }
+.install-button { min-width:220px; margin-top:4px; }
+.continue-browser { border:0; background:transparent; color:var(--muted); text-decoration:underline; text-underline-offset:4px; padding:8px; }
+.ios-install-guide { display:grid; gap:6px; width:100%; padding:16px; border:1px solid var(--border); border-radius:16px; text-align:start; }
+.ios-install-guide strong { color:var(--gold); }
+.ios-install-guide p { margin:0; color:var(--muted); line-height:1.7; }
+.splash-loader { width:140px; height:140px; display:grid; place-items:center; margin:auto; animation:pulseGold 1.8s ease-in-out infinite; }
+.section-enter { animation:sectionEnter .42s cubic-bezier(.2,.8,.2,1) both; }
+.calendar-controls { display:flex; align-items:center; gap:10px; }
+.calendar-controls strong { min-width:150px; text-align:center; }
+.calendar-controls .secondary-button { width:38px; height:38px; padding:0; }
+.month-calendar { display:grid; grid-template-columns:repeat(7,1fr); gap:7px; }
+.month-day { min-height:105px; display:grid; align-content:start; gap:5px; text-align:start; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:inherit; padding:10px; transition:.2s ease; }
+.month-day:hover { transform:translateY(-3px); border-color:var(--gold); }
+.month-day.empty { opacity:.25; pointer-events:none; }
+.month-day.today { border-color:var(--green); box-shadow:0 0 18px #2ecc7118; }
+.month-day-number { color:var(--gold); font-weight:bold; }
+.month-day small { color:var(--muted); min-height:34px; }
+.month-day b { color:var(--green); }
+.quran-layout { display:grid; grid-template-columns:minmax(220px,270px) minmax(0,1fr); min-height:620px; border:1px solid var(--border); border-radius:18px; overflow:hidden; background:var(--surface); }
+.surah-index { border-inline-end:1px solid var(--border); padding:12px; min-height:0; }
+.surah-search { width:100%; border:1px solid var(--border); border-radius:10px; background:var(--surface2); color:inherit; padding:11px 12px; margin-bottom:10px; }
+.surah-list { height:540px; overflow:auto; display:grid; gap:5px; padding-inline-end:3px; }
+.surah-item { width:100%; min-height:64px; display:grid; grid-template-columns:34px 1fr auto; align-items:center; gap:8px; border:1px solid transparent; border-radius:10px; background:transparent; color:inherit; text-align:start; padding:8px; transition:.18s ease; }
+.surah-item:hover,.surah-item.active { border-color:var(--gold-soft); background:#d4af3712; }
+.surah-number { width:28px; height:28px; display:grid; place-items:center; border:1px solid var(--gold-soft); border-radius:50%; color:var(--gold); font-size:11px; }
+.surah-item strong,.surah-item small { display:block; } .surah-item strong { font-size:13px; } .surah-item small { color:var(--muted); font-size:10px; }
+.quran-reader { min-width:0; padding:18px 24px 40px; }
+.reader-toolbar { position:sticky; top:0; z-index:2; display:flex; justify-content:space-between; align-items:center; padding:8px 0 12px; background:var(--surface); }
+.reader-toolbar .secondary-button { width:42px; height:42px; padding:0; }
+.resume-button { border:1px solid var(--border); border-radius:10px; background:var(--surface2); color:var(--gold); padding:9px 12px; }
+.quran-loading { min-height:400px; display:grid; place-items:center; color:var(--muted); }
+.quran-ayahs { line-height:2.05; text-align:justify; color:inherit; }
+.surah-title { text-align:center; color:var(--gold); font-size:1.15em; margin:8px 0 18px; }
+.basmallah { text-align:center; color:var(--gold-soft); margin-bottom:22px; }
+.quran-ayah { cursor:pointer; transition:.2s ease; }
+.quran-ayah:hover { color:var(--gold); }
+.quran-ayah b { display:inline-grid; place-items:center; width:30px; height:30px; margin-inline:4px; border:1px solid var(--gold-soft); border-radius:50%; color:var(--gold); font-size:.42em; vertical-align:middle; }
+.row-actions { display:flex; align-items:center; gap:8px; }
+.row-actions .secondary-button { padding:7px 9px; font-size:11px; }
+@keyframes cardEnter { from { opacity:0; transform:translateY(26px) scale(.98); } to { opacity:1; transform:none; } }
+@keyframes sectionEnter { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+@keyframes pulseGold { 50% { box-shadow:0 0 58px #d4af3744; } }
+@media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; animation-duration:.01ms !important; transition-duration:.01ms !important; } }
 @media(max-width:850px) { .sidebar { width:220px; } .page { padding-inline:24px; } .topbar { padding-inline:24px; } }
 @media(max-width:650px) {
   .shell { display:block; padding-bottom:78px; } .sidebar { display:none; } .topbar { height:62px; padding-inline:16px; }
@@ -115,4 +168,12 @@ h1 { margin:7px 0; font-size:26px; } .welcome p:last-child { color:var(--muted);
   .mobile-nav button { border:0; background:transparent; color:inherit; font-size:19px; width:38px; height:38px; display:grid; place-items:center; } .mobile-nav .mobile-active { color:var(--gold); border:1px solid var(--gold); border-radius:12px; }
   .toolbar { gap:6px; } .toolbar .icon-button { min-width:34px; }
   .download-card { padding:23px 18px; }
+  .quran-layout { grid-template-columns:1fr; max-height:none; }
+  .surah-index { border-inline-end:0; border-bottom:1px solid var(--border); }
+  .surah-list { height:190px; }
+  .quran-reader { padding:12px 14px 30px; }
+  .month-calendar { gap:4px; }
+  .month-day { min-height:92px; padding:7px 5px; }
+  .month-day small { font-size:9px; }
+  .calendar-controls strong { min-width:120px; font-size:12px; }
 }
