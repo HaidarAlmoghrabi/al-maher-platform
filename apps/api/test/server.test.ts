@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { app, configureRateLimiting } from "../src/server";
+import { app, configureRateLimiting, normalizeArabicName } from "../src/server";
 
 describe("API HTTP integration", () => {
   let server: Server;
@@ -71,5 +71,11 @@ describe("API HTTP integration", () => {
       body: "{}",
     });
     expect(login.status).toBe(400);
+  });
+
+  it("normalizes Arabic student names for smart matching", () => {
+    expect(normalizeArabicName("  أَحْمَد   آدَم  "))
+      .toBe(normalizeArabicName("احمد ادم"));
+    expect(normalizeArabicName("فاطمة")).toBe(normalizeArabicName("فاطمه"));
   });
 });

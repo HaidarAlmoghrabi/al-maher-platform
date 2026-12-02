@@ -147,6 +147,7 @@ const openApi = {
     "/health": { get: { summary: "Health check", responses: { "200": { description: "OK" } } } },
     "/api/app-version": { get: { summary: "Get the latest mobile app release", responses: { "200": { description: "Version policy and download URL" } } } },
     "/auth/login": { post: { summary: "Login using username and password", responses: { "200": { description: "JWT access token" } } } },
+    "/api/auth/student-login": { post: { summary: "Student login using full name and mosque ID", responses: { "200": { description: "JWT and student profile" } } } },
     "/auth/refresh": { post: { summary: "Rotate refresh token and issue new access token", responses: { "200": { description: "Token pair" } } } },
     "/auth/logout": { post: { summary: "Revoke a refresh token", security: [{ bearerAuth: [] }], responses: { "204": { description: "Session revoked" } } } },
     "/levels": { get: { summary: "List levels", security: [{ bearerAuth: [] }], responses: { "200": { description: "Paginated levels" } } }, post: { summary: "Create a level (admin)", security: [{ bearerAuth: [] }], responses: { "201": { description: "Created" } } } },
@@ -193,6 +194,17 @@ async function createTokenPair(user: { id: string; role: UserRole; circleId: str
   return { accessToken: createAccessToken(user), refreshToken };
 }
 
+export function normalizeArabicName(value: string): string {
+  return value
+    .normalize("NFKC")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 app.post("/auth/login", asyncRoute(async (req, res) => {
   const parsed = z.object({ username: z.string().min(1), password: z.string().min(1) }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Username and password are required" });
@@ -204,6 +216,51 @@ app.post("/auth/login", asyncRoute(async (req, res) => {
   return res.json({
     ...tokens,
     user: { id: user.id, username: user.username, fullName: user.fullName, role: user.role, circleId: user.circleId },
+  });
+}));
+app.post("/api/auth/student-login", asyncRoute(async (req, res) => {
+  const input = z.object({
+    fullName: z.string().min(2).max(120),
+    mosqueId: z.string().trim().min(1).max(32),
+  }).parse(req.body);
+
+  const user = await prisma.user.findFirst({
+    where: {
+      role: UserRole.STUDENT,
+      isActive: true,
+      mosqueId: input.mosqueId,
+    },
+    include: {
+      circle: {
+        include: {
+          supervisor: {
+            select: { id: true, fullName: true, username: true },
+          },
+        },
+      },
+    },
+  });
+
+  if (!user || normalizeArabicName(user.fullName) !== normalizeArabicName(input.fullName)) {
+    return res.status(401).json({ error: "Name and mosque ID do not match" });
+  }
+
+  const tokens = await createTokenPair({
+    id: user.id,
+    role: user.role,
+    circleId: user.circleId,
+  });
+  return res.json({
+    ...tokens,
+    user: {
+      id: user.id,
+      username: user.username,
+      fullName: user.fullName,
+      mosqueId: user.mosqueId,
+      role: user.role,
+      circleId: user.circleId,
+      circle: user.circle,
+    },
   });
 }));
 app.post("/auth/refresh", asyncRoute(async (req, res) => {
@@ -276,10 +333,59 @@ app.use(rateLimit({
 app.get("/me", asyncRoute(async (req, res) => {
   const user = await prisma.user.findFirst({
     where: { id: req.authUser!.id, isActive: true },
-    select: { id: true, username: true, fullName: true, role: true, circleId: true },
+     select: {
+       id: true,
+       username: true,
+       fullName: true,
+       mosqueId: true,
+       role: true,
+       circleId: true,
+       circle: {
+         select: {
+           id: true,
+           nameAr: true,
+           nameEn: true,
+           supervisor: { select: { id: true, fullName: true, username: true } },
+         },
+       },
+     },
   });
   if (!user) return res.status(401).json({ error: "Account is inactive" });
-  return res.json(user);
+  if (user.role !== UserRole.STUDENT) return res.json(user);
+
+  const [attendanceRecords, submissions] = await Promise.all([
+    prisma.attendance.findMany({
+      where: { studentId: user.id },
+      orderBy: { sessionDate: "desc" },
+      take: 20,
+      select: { status: true, sessionDate: true },
+    }),
+    prisma.audioSubmission.findMany({
+      where: { studentId: user.id },
+      orderBy: { submittedAt: "desc" },
+      take: 5,
+      select: {
+        id: true,
+        status: true,
+        feedback: true,
+        submittedAt: true,
+        reviewedAt: true,
+      },
+    }),
+  ]);
+
+  return res.json({
+    ...user,
+    studentDashboard: {
+      attendance: {
+        present: attendanceRecords.filter((record) => record.status === AttendanceStatus.PRESENT).length,
+        late: attendanceRecords.filter((record) => record.status === AttendanceStatus.LATE).length,
+        absent: attendanceRecords.filter((record) => record.status === AttendanceStatus.ABSENT).length,
+        recent: attendanceRecords.slice(0, 7),
+      },
+      submissions,
+    },
+  });
 }));
 app.get("/levels", asyncRoute(async (req, res) => {
   const p = pagination(req);
@@ -352,13 +458,20 @@ app.get("/users", allowRoles(UserRole.SUPER_ADMIN, UserRole.SUPERVISOR), asyncRo
   const p = pagination(req);
   const where = req.authUser?.role === UserRole.SUPER_ADMIN ? {} : { circleId: req.authUser?.circleId ?? undefined, role: UserRole.STUDENT };
   const [items, total] = await Promise.all([
-    prisma.user.findMany({ where, skip: p.skip, take: p.take, orderBy: { fullName: "asc" }, select: { id: true, username: true, fullName: true, role: true, circleId: true, isActive: true, createdAt: true } }),
+    prisma.user.findMany({ where, skip: p.skip, take: p.take, orderBy: { fullName: "asc" }, select: { id: true, username: true, fullName: true, mosqueId: true, role: true, circleId: true, isActive: true, createdAt: true } }),
     prisma.user.count({ where }),
   ]);
   return res.json({ items, page: p.page, limit: p.limit, total });
 }));
 app.post("/users", allowRoles(UserRole.SUPER_ADMIN, UserRole.SUPERVISOR), asyncRoute(async (req, res) => {
-  const input = z.object({ username: z.string().min(3).max(64), fullName: z.string().min(1), password: z.string().min(10), role: z.enum(["STUDENT", "SUPERVISOR"]).default("STUDENT"), circleId: z.string().uuid().optional() }).parse(req.body);
+  const input = z.object({
+    username: z.string().min(3).max(64),
+    fullName: z.string().min(1),
+    password: z.string().min(10),
+    mosqueId: z.string().trim().min(1).max(32).optional(),
+    role: z.enum(["STUDENT", "SUPERVISOR"]).default("STUDENT"),
+    circleId: z.string().uuid().optional(),
+  }).parse(req.body);
   const circleId = req.authUser?.role === UserRole.SUPERVISOR ? req.authUser.circleId : input.circleId;
   if (!circleId && input.role === "STUDENT") return res.status(400).json({ error: "A circle is required for students" });
   if (req.authUser?.role === UserRole.SUPERVISOR && input.role !== "STUDENT") return res.status(403).json({ error: "Supervisors can only create students" });
@@ -367,8 +480,8 @@ app.post("/users", allowRoles(UserRole.SUPER_ADMIN, UserRole.SUPERVISOR), asyncR
     if (!circle) return res.status(403).json({ error: "Circle access denied" });
   }
   const user = await prisma.user.create({
-    data: { username: input.username, fullName: input.fullName, passwordHash: await hashPassword(input.password), role: input.role as UserRole, circleId },
-    select: { id: true, username: true, fullName: true, role: true, circleId: true },
+    data: { username: input.username, fullName: input.fullName, mosqueId: input.role === "STUDENT" ? input.mosqueId : null, passwordHash: await hashPassword(input.password), role: input.role as UserRole, circleId },
+    select: { id: true, username: true, fullName: true, mosqueId: true, role: true, circleId: true },
   });
   return res.status(201).json(user);
 }));
@@ -380,6 +493,24 @@ app.patch("/users/:id/status", allowRoles(UserRole.SUPER_ADMIN), asyncRoute(asyn
     where: { id: user.id },
     data: { isActive: input.isActive },
     select: { id: true, username: true, fullName: true, role: true, isActive: true, circleId: true },
+  }));
+  app.patch("/users/:id/profile", allowRoles(UserRole.SUPER_ADMIN, UserRole.SUPERVISOR), asyncRoute(async (req, res) => {
+    const input = z.object({
+      fullName: z.string().min(1).optional(),
+      mosqueId: z.string().trim().min(1).max(32).optional(),
+    }).refine((value) => Object.keys(value).length > 0).parse(req.body);
+    const user = await prisma.user.findUnique({ where: { id: req.params.id } });
+    if (!user) return res.status(404).json({ error: "Student account not found" });
+    if (req.authUser?.role === UserRole.SUPERVISOR) {
+      if (user.role !== UserRole.STUDENT || user.circleId !== req.authUser.circleId) {
+        return res.status(403).json({ error: "Student access denied" });
+      }
+    }
+    return res.json(await prisma.user.update({
+      where: { id: user.id },
+      data: input,
+      select: { id: true, username: true, fullName: true, mosqueId: true, role: true, circleId: true },
+    }));
   }));
 }));
 app.patch("/users/:id/password", allowRoles(UserRole.SUPER_ADMIN), asyncRoute(async (req, res) => {

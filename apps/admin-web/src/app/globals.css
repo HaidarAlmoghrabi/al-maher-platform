@@ -5,7 +5,14 @@
 body { margin: 0; font-family: Arial, "Noto Sans Arabic", sans-serif; }
 button { font: inherit; cursor: pointer; }
 .shell { min-height: 100vh; display: flex; background: #121212; color: #f5f0e6; --surface: #1c1c1e; --surface2: #252522; --border: #51452b; --muted: #aaa392; }
-.shell.light { background: #faf8f5; color: #3d382e; color-scheme: light; --surface: #fff; --surface2: #f2eee7; --border: #e4d9c3; --muted: #746d5e; }
+.shell.light { background: #F8F6F0; color: #14281D; color-scheme: light; --surface: #FFFFFF; --surface2: #F3EFE5; --border: rgba(184,146,70,.22); --muted: #64705F; --gold: #A87907; --gold-soft: #C59B27; --green: #1B7F4B; }
+.shell.light .sidebar,.shell.light .topbar,.shell.light .login-card,.shell.light .student-form,.shell.light .stat-card,.shell.light .action-card,.shell.light .data-row,.shell.light .quran-layout,.shell.light .calendar-card,.shell.light .profile-chip { box-shadow:0 10px 32px rgba(64,52,28,.055); }
+.shell.light .calendar-card { background:radial-gradient(ellipse at 50% 0,rgba(197,155,39,.10),transparent 55%),#FFFFFF; }
+.shell.light .nav-item.active { background:linear-gradient(110deg,rgba(184,146,70,.13),rgba(184,146,70,.03)); }
+.shell.light .primary-button { color:#FFFFFF; background:linear-gradient(135deg,#B8860B,#C59B27); border-color:#A87907; box-shadow:0 6px 18px rgba(184,134,11,.16); }
+.shell.light .secondary-button { color:#8A6506; }
+.shell.light .login-card input,.shell.light .student-form input,.shell.light .student-form select,.shell.light .student-form textarea,.shell.light .surah-search { background:#FBFAF7; }
+.shell.light .month-day:hover,.shell.light .surah-item:hover,.shell.light .surah-item.active { background:#FBF7EA; }
 .sidebar { width: 260px; border-inline-end: 1px solid var(--border); padding: 28px 18px; display: flex; flex-direction: column; flex-shrink: 0; background: var(--surface); }
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 8px 34px; }
 .logo { width: 52px; height: 52px; object-fit: contain; }
@@ -153,6 +160,32 @@ h1 { margin:7px 0; font-size:26px; } .welcome p:last-child { color:var(--muted);
 .quran-ayah b { display:inline-grid; place-items:center; width:30px; height:30px; margin-inline:4px; border:1px solid var(--gold-soft); border-radius:50%; color:var(--gold); font-size:.42em; vertical-align:middle; }
 .row-actions { display:flex; align-items:center; gap:8px; }
 .row-actions .secondary-button { padding:7px 9px; font-size:11px; }
+.login-tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:5px; border:1px solid var(--border); border-radius:12px; background:var(--surface2); }
+.login-tabs button { border:0; border-radius:8px; background:transparent; color:var(--muted); padding:9px 6px; font-size:12px; transition:.2s ease; }
+.login-tabs button.active { color:#211b0d; background:var(--gold); box-shadow:0 5px 14px #d4af3722; }
+.slow-connection { color:var(--gold) !important; border:1px solid var(--border); border-radius:10px; padding:9px; background:var(--surface2); }
+.attendance-toolbar { display:flex; justify-content:flex-end; }
+.attendance-statuses { display:flex; gap:5px; flex-wrap:wrap; }
+.attendance-status { border:1px solid var(--border); border-radius:999px; background:transparent; color:var(--muted); padding:7px 10px; font-size:11px; }
+.attendance-status.active.present { color:#fff; background:#1b7f4b; border-color:#1b7f4b; }
+.attendance-status.active.absent { color:#fff; background:#9b3d3d; border-color:#9b3d3d; }
+.attendance-status.active.late { color:#2d260f; background:#e4c56a; border-color:#c59b27; }
+.student-dashboard { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:18px; }
+.student-welcome-card { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; padding:20px; border:1px solid var(--border); border-radius:16px; background:var(--surface); }
+.student-welcome-card h2 { margin:5px 0; color:var(--gold); }
+.student-welcome-card small { color:var(--muted); }
+.student-avatar { width:54px; height:54px; display:grid; place-items:center; border-radius:50%; background:linear-gradient(135deg,#f3d982,#b68729); color:#18150e; font-size:20px; font-weight:bold; }
+.student-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.student-stats article { display:grid; place-items:center; gap:8px; min-height:100px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
+.student-stats span { color:var(--muted); font-size:12px; }
+.student-stats strong { font-size:24px; color:var(--gold); }
+.student-stats .green-stat { color:var(--green); }
+.submission-history { grid-column:2; grid-row:2 / span 2; border:1px solid var(--border); border-radius:14px; background:var(--surface); padding:14px; }
+.submission-row { display:grid; grid-template-columns:auto auto 1fr; gap:8px; align-items:center; border-top:1px solid var(--border); padding:9px 0; font-size:11px; }
+.submission-row strong { color:var(--gold); }
+.submission-row small { color:var(--muted); text-align:end; }
+.resume-quran-card { grid-column:1; display:flex; align-items:center; gap:12px; border:1px solid var(--border); border-radius:14px; background:var(--surface); color:inherit; padding:13px; text-align:start; }
+.resume-quran-card>span { color:var(--gold); font-size:24px; }.resume-quran-card div { display:grid; flex:1; }.resume-quran-card small { color:var(--muted); margin-top:4px; }
 @keyframes cardEnter { from { opacity:0; transform:translateY(26px) scale(.98); } to { opacity:1; transform:none; } }
 @keyframes sectionEnter { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
 @keyframes pulseGold { 50% { box-shadow:0 0 58px #d4af3744; } }
@@ -176,4 +209,9 @@ h1 { margin:7px 0; font-size:26px; } .welcome p:last-child { color:var(--muted);
   .month-day { min-height:92px; padding:7px 5px; }
   .month-day small { font-size:9px; }
   .calendar-controls strong { min-width:120px; font-size:12px; }
+  .student-dashboard { grid-template-columns:1fr; }
+  .submission-history { grid-column:1; grid-row:auto; }
+  .student-stats { grid-template-columns:repeat(3,1fr); }
+  .attendance-statuses { justify-content:flex-end; }
+  .attendance-row { align-items:flex-start; gap:8px; }
 }

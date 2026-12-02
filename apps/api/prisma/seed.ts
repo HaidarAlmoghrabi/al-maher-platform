@@ -56,10 +56,11 @@ async function main(): Promise<void> {
   });
   await prisma.user.upsert({
     where: { username: "student" },
-    update: { circleId: circle.id },
+    update: { mosqueId: "1001", fullName: "طالب تجريبي", circleId: circle.id },
     create: {
       username: "student",
       fullName: "طالب تجريبي",
+      mosqueId: "1001",
       passwordHash: studentPassword,
       role: UserRole.STUDENT,
       circleId: circle.id,

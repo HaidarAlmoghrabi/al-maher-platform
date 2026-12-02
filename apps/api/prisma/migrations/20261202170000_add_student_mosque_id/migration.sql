@@ -1,0 +1,5 @@
+ALTER TABLE "User"
+ADD COLUMN IF NOT EXISTS "mosqueId" TEXT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS "User_mosqueId_key"
+ON "User"("mosqueId");

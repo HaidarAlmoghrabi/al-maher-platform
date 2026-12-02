@@ -11,7 +11,19 @@ import { fetchSurah, QURAN_SURAHS, QuranSurah } from "./lib/quran";
 import { getNextPrayer, getPrayerDay, PrayerKey } from "./lib/prayer";
 
 type Locale = "ar" | "en";
-type SessionUser = { id: string; username: string; fullName: string; role: "SUPER_ADMIN" | "SUPERVISOR" | "STUDENT"; circleId: string | null };
+type SessionUser = {
+  id: string;
+  username: string;
+  fullName: string;
+  mosqueId?: string | null;
+  role: "SUPER_ADMIN" | "SUPERVISOR" | "STUDENT";
+  circleId: string | null;
+  circle?: { id: string; nameAr: string; nameEn: string; supervisor?: { fullName: string } | null } | null;
+  studentDashboard?: {
+    attendance: { present: number; late: number; absent: number; recent: { status: string; sessionDate: string }[] };
+    submissions: { id: string; status: string; feedback: string | null; submittedAt: string }[];
+  };
+};
 type Level = { id: string; nameAr: string; nameEn: string; sortOrder: number; isActive: boolean };
 type Circle = {
   id: string;
@@ -25,7 +37,7 @@ type Circle = {
   isActive?: boolean;
   _count?: { students: number };
 };
-type Student = { id: string; username: string; fullName: string; role: string; isActive?: boolean; circleId?: string | null };
+type Student = { id: string; username: string; fullName: string; mosqueId?: string | null; role: string; isActive?: boolean; circleId?: string | null };
 type Supervisor = Student & { circleId: string | null };
 type Lesson = { id: string; titleAr: string; titleEn: string; weekOf: string | null };
 type AttendanceEntry = { id: string; status: string; sessionDate: string; student: { fullName: string }; circle: Circle };
@@ -83,10 +95,12 @@ export default function Home() {
   const [showLevelForm, setShowLevelForm] = useState(false);
   const [showCircleForm, setShowCircleForm] = useState(false);
   const [showSupervisorForm, setShowSupervisorForm] = useState(false);
-  const [presentStudentIds, setPresentStudentIds] = useState<Set<string>>(new Set());
+  const [attendanceStatuses, setAttendanceStatuses] = useState<Record<string, "PRESENT" | "ABSENT" | "LATE">>({});
   const [section, setSection] = useState<Section>("overview");
   const [organizationTab, setOrganizationTab] = useState<"levels" | "circles" | "supervisors" | "qr">("levels");
   const [qrUrl, setQrUrl] = useState("/download");
+  const [loginMode, setLoginMode] = useState<"student" | "staff">("student");
+  const [slowConnection, setSlowConnection] = useState(false);
   const [standaloneMode, setStandaloneMode] = useState<boolean | null>(null);
   const [continueInBrowser, setContinueInBrowser] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
@@ -112,7 +126,8 @@ export default function Home() {
     let activeToken = suppliedToken ?? localStorage.getItem("al-maher-token") ?? "";
     const execute = async (accessToken: string) => {
       const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 15_000);
+      const timeout = window.setTimeout(() => controller.abort(), 45_000);
+      const slowNotice = window.setTimeout(() => setSlowConnection(true), 3_000);
       try {
         return await fetch(`${apiBase}${path}`, {
           ...init,
@@ -125,6 +140,8 @@ export default function Home() {
         });
       } finally {
         window.clearTimeout(timeout);
+        window.clearTimeout(slowNotice);
+        setSlowConnection(false);
       }
     };
     let response = await execute(activeToken);
@@ -132,7 +149,7 @@ export default function Home() {
       const refreshToken = localStorage.getItem("al-maher-refresh-token");
       if (refreshToken) {
         const controller = new AbortController();
-        const timeout = window.setTimeout(() => controller.abort(), 15_000);
+        const timeout = window.setTimeout(() => controller.abort(), 45_000);
         let refreshed: Response;
         try {
           refreshed = await fetch(`${apiBase}/auth/refresh`, {
@@ -270,10 +287,18 @@ export default function Home() {
     setLoginError("");
     const form = new FormData(event.currentTarget);
     try {
-      const result = await request<{ accessToken: string; refreshToken: string }>("/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ username: form.get("username"), password: form.get("password") }),
-      });
+      const result = loginMode === "student"
+        ? await request<{ accessToken: string; refreshToken: string }>("/api/auth/student-login", {
+            method: "POST",
+            body: JSON.stringify({
+              fullName: form.get("fullName"),
+              mosqueId: form.get("mosqueId"),
+            }),
+          })
+        : await request<{ accessToken: string; refreshToken: string }>("/auth/login", {
+            method: "POST",
+            body: JSON.stringify({ username: form.get("username"), password: form.get("password") }),
+          });
       localStorage.setItem("al-maher-token", result.accessToken);
       localStorage.setItem("al-maher-refresh-token", result.refreshToken);
       setToken(result.accessToken);
@@ -302,6 +327,7 @@ export default function Home() {
           username: form.get("username"),
           fullName: form.get("fullName"),
           password: form.get("password"),
+          mosqueId: form.get("mosqueId"),
           ...(user?.role === "SUPER_ADMIN" ? { circleId: form.get("circleId") } : {}),
         }),
       });
@@ -472,7 +498,7 @@ export default function Home() {
       setNotice(t.noStudents);
       return;
     }
-    setPresentStudentIds(new Set());
+    setAttendanceStatuses(Object.fromEntries(students.map((student) => [student.id, "PRESENT"])));
     setShowAttendanceForm(true);
   }
 
@@ -562,7 +588,7 @@ export default function Home() {
           circleId: user.circleId,
           studentId: student.id,
           sessionDate,
-          status: presentStudentIds.has(student.id) ? "PRESENT" : "ABSENT",
+          status: attendanceStatuses[student.id] ?? "ABSENT",
         }),
       })));
       setShowAttendanceForm(false);
@@ -682,9 +708,19 @@ export default function Home() {
           <Image src="/logo.png" width={104} height={104} alt="" className="login-logo" priority />
           <h1>{t.login}</h1>
           <p>{t.mosque}</p>
-          <label>{t.username}<input name="username" autoComplete="username" required minLength={3} /></label>
-          <label>{t.password}<span className="password-field"><input name="password" type={showLoginPassword ? "text" : "password"} autoComplete="current-password" required /><button type="button" className="password-toggle" aria-label={showLoginPassword ? t.hidePassword : t.showPassword} onClick={() => setShowLoginPassword((value) => !value)}>{showLoginPassword ? "◉" : "◌"}</button></span></label>
+          <div className="login-tabs" role="tablist">
+            <button type="button" className={loginMode === "student" ? "active" : ""} onClick={() => setLoginMode("student")}>{t.studentLogin}</button>
+            <button type="button" className={loginMode === "staff" ? "active" : ""} onClick={() => setLoginMode("staff")}>{t.staffLogin}</button>
+          </div>
+          {loginMode === "student" ? <>
+            <label>{t.fullName}<input name="fullName" autoComplete="name" required minLength={2} /></label>
+            <label>{t.mosqueId}<input name="mosqueId" inputMode="numeric" placeholder="1001" required minLength={1} /></label>
+          </> : <>
+            <label>{t.username}<input name="username" autoComplete="username" required minLength={3} /></label>
+            <label>{t.password}<span className="password-field"><input name="password" type={showLoginPassword ? "text" : "password"} autoComplete="current-password" required /><button type="button" className="password-toggle" aria-label={showLoginPassword ? t.hidePassword : t.showPassword} onClick={() => setShowLoginPassword((value) => !value)}>{showLoginPassword ? "◉" : "◌"}</button></span></label>
+          </>}
           {loginError && <p className="error-message" role="alert">{loginError}</p>}
+          {slowConnection && <p className="slow-connection" role="status">{t.serverWaking}</p>}
           <button className="primary-button" disabled={busy}>{busy ? t.loading : t.signIn}</button>
           <div className="auth-controls">
             <button type="button" className="language-button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? t.englishShort : t.arabicShort}</button>
@@ -699,10 +735,14 @@ export default function Home() {
     { id: "overview", label: t.overview },
     { id: "quran", label: t.quran },
     { id: "calendar", label: t.fullCalendar },
-    { id: "students", label: t.students },
     { id: "lessons", label: t.lessons },
-    { id: "attendance", label: t.attendance },
     { id: "announcements", label: t.announcements },
+    ...(user.role !== "STUDENT"
+      ? [
+          { id: "students" as const, label: t.students },
+          { id: "attendance" as const, label: t.attendance },
+        ]
+      : []),
     ...(user.role === "SUPER_ADMIN" ? [{ id: "organization" as const, label: t.organization }] : []),
   ];
   const activeSectionLabel = nav.find((item) => item.id === section)?.label ?? t.overview;
@@ -740,6 +780,22 @@ export default function Home() {
             <div className="calendar-main"><span className="ornament">{weekday || t.friday}</span><strong>{date}</strong><span className="next-prayer">{nextPrayer ? `${t.nextPrayer}: ` : ""}{nextPrayer && prayerEntries.find((entry) => entry.key === nextPrayer.key)?.label}<b>{nextPrayer ? countdown : ""}</b></span></div>
             <div className="prayer-strip">{prayerEntries.map((entry) => <div className={`prayer ${nextPrayer?.key === entry.key ? "next" : ""}`} key={entry.key}><span>{entry.label}</span><b>{entry.time.toLocaleTimeString(locale === "ar" ? "ar-SY" : "en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Damascus" })}</b></div>)}</div>
           </section>
+          {user.role === "STUDENT" && user.studentDashboard && <section className="student-dashboard section-enter">
+            <article className="student-welcome-card">
+              <div><p className="eyebrow">{t.studentWelcome}</p><h2>{user.fullName}</h2><small>{locale === "ar" ? user.circle?.nameAr : user.circle?.nameEn} · {t.mosqueId}: {user.mosqueId}</small></div>
+              <span className="student-avatar">{user.fullName.slice(0, 1)}</span>
+            </article>
+            <div className="student-stats">
+              <article><span>{t.present}</span><strong className="green-stat">{user.studentDashboard.attendance.present}</strong></article>
+              <article><span>{t.late}</span><strong>{user.studentDashboard.attendance.late}</strong></article>
+              <article><span>{t.absent}</span><strong>{user.studentDashboard.attendance.absent}</strong></article>
+            </div>
+            <article className="submission-history">
+              <div className="section-heading"><h2>{t.recentSubmissions}</h2></div>
+              {user.studentDashboard.submissions.length === 0 ? <p className="muted">{t.noSubmissions}</p> : user.studentDashboard.submissions.map((submission) => <div className="submission-row" key={submission.id}><span>{new Intl.DateTimeFormat(locale === "ar" ? "ar-SY" : "en-US", { dateStyle: "medium" }).format(new Date(submission.submittedAt))}</span><strong>{submission.status}</strong><small>{submission.feedback ?? t.waitingReview}</small></div>)}
+            </article>
+            <button type="button" className="resume-quran-card" onClick={() => setSection("quran")}><span>۞</span><div><strong>{t.resumeReading}</strong><small>{t.lastQuranBookmark}</small></div>‹</button>
+          </section>}
           <div className="section-heading"><h2>{t.overview}</h2><span className="muted">{t.subtitle}</span></div>
           <div className="stats">
             <article className="stat-card"><span className="stat-icon">♙</span><p>{t.totalStudents}</p><strong>{students.length}</strong><small>{t.activeAccounts}</small></article>
@@ -828,7 +884,7 @@ export default function Home() {
           </section>}
           {section === "students" && <section className="data-section">
             <div className="section-heading"><h2>{t.students}</h2><button className="primary-button" onClick={() => setShowStudentForm(true)}>{t.addStudent}</button></div>
-            {students.length === 0 ? <p className="muted">{t.noStudents}</p> : <div className="data-list">{students.map((student) => <article className="data-row" key={student.id}><div><strong>{student.fullName}</strong><small>{student.username}</small></div><div className="row-actions"><span>{student.isActive === false ? t.archived : t.active}</span>{user.role === "SUPER_ADMIN" && <button type="button" className="secondary-button" onClick={() => setPasswordUser(student)}>{t.changePassword}</button>}</div></article>)}</div>}
+            {students.length === 0 ? <p className="muted">{t.noStudents}</p> : <div className="data-list">{students.map((student) => <article className="data-row" key={student.id}><div><strong>{student.fullName}</strong><small>{student.username} · {t.mosqueId}: {student.mosqueId ?? t.unassigned}</small></div><div className="row-actions"><button type="button" className="secondary-button" onClick={() => void navigator.clipboard.writeText(student.mosqueId ?? "")}>{t.copyMosqueId}</button><span>{student.isActive === false ? t.archived : t.active}</span>{user.role === "SUPER_ADMIN" && <button type="button" className="secondary-button" onClick={() => setPasswordUser(student)}>{t.changePassword}</button>}</div></article>)}</div>}
           </section>}
           {section === "lessons" && <section className="data-section">
             <div className="section-heading"><h2>{t.lessons}</h2><button className="primary-button" onClick={() => setShowLessonForm(true)}>{t.createLesson}</button></div>
@@ -846,6 +902,7 @@ export default function Home() {
             <h2>{t.addStudent}</h2>
             <label>{t.fullName}<input name="fullName" required /></label>
             <label>{t.username}<input name="username" required minLength={3} autoComplete="off" /></label>
+            <label>{t.mosqueId}<input name="mosqueId" inputMode="numeric" placeholder={`${1001 + students.length}`} defaultValue={`${1001 + students.length}`} required /></label>
             <label>{t.password}<span className="password-field"><input name="password" type={showStudentPassword ? "text" : "password"} required minLength={10} autoComplete="new-password" /><button type="button" className="password-toggle" aria-label={showStudentPassword ? t.hidePassword : t.showPassword} onClick={() => setShowStudentPassword((value) => !value)}>{showStudentPassword ? "◉" : "◌"}</button></span></label>
             {user.role === "SUPER_ADMIN" && <label>{t.selectCircle}<select name="circleId" required>{circles.map((circle) => <option value={circle.id} key={circle.id}>{locale === "ar" ? circle.nameAr : circle.nameEn}</option>)}</select></label>}
             <div className="form-actions"><button type="button" className="secondary-button" onClick={() => setShowStudentForm(false)}>{t.cancel}</button><button className="primary-button" disabled={busy}>{busy ? t.loading : t.save}</button></div>
@@ -874,17 +931,14 @@ export default function Home() {
           {showAttendanceForm && <div className="modal-backdrop" role="presentation"><form className="student-form attendance-form" onSubmit={submitAttendance}>
             <h2>{t.takeAttendance}</h2>
             <p className="muted">{t.attendanceInstruction}</p>
-            <div className="attendance-list">{students.map((student) => <label className="attendance-row" key={student.id}>
+            <div className="attendance-toolbar"><button type="button" className="secondary-button" onClick={() => setAttendanceStatuses(Object.fromEntries(students.map((student) => [student.id, "PRESENT"])))}>{t.markAllPresent}</button></div>
+            <div className="attendance-list">{students.map((student) => <div className="attendance-row" key={student.id}>
               <span>{student.fullName}</span>
-              <input type="checkbox" checked={presentStudentIds.has(student.id)} onChange={(event) => {
-                setPresentStudentIds((current) => {
-                  const next = new Set(current);
-                  if (event.target.checked) next.add(student.id); else next.delete(student.id);
-                  return next;
-                });
-              }} />
-            </label>)}</div>
-            <div className="form-actions"><button type="button" className="secondary-button" onClick={() => setShowAttendanceForm(false)}>{t.cancel}</button><button className="primary-button" disabled={busy}>{busy ? t.loading : t.save}</button></div>
+              <div className="attendance-statuses">
+                {(["PRESENT", "ABSENT", "LATE"] as const).map((status) => <button type="button" key={status} className={`attendance-status ${attendanceStatuses[student.id] === status ? "active" : ""} ${status.toLowerCase()}`} onClick={() => setAttendanceStatuses((current) => ({ ...current, [student.id]: status }))}>{status === "PRESENT" ? t.present : status === "ABSENT" ? t.absent : t.late}</button>)}
+              </div>
+            </div>)}</div>
+            <div className="form-actions"><button type="button" className="secondary-button" onClick={() => setShowAttendanceForm(false)}>{t.cancel}</button><button className="primary-button" disabled={busy}>{busy ? t.loading : t.saveAllAttendance}</button></div>
           </form></div>}
           {section === "organization" && user.role === "SUPER_ADMIN" && <section className="data-section organization-section">
             <div className="section-heading"><h2>{t.organization}</h2></div>

@@ -149,4 +149,19 @@
   "newPassword": "كلمة المرور الجديدة",
   "savePassword": "حفظ كلمة المرور",
   "passwordChanged": "تم تغيير كلمة المرور بنجاح"
+  ,"studentLogin": "دخول الطالب"
+  ,"staffLogin": "الإدارة والمشرفين"
+  ,"mosqueId": "رقم الطالب في الجامع"
+  ,"serverWaking": "جاري الاتصال بالخادم، يرجى الانتظار لحظات..."
+  ,"copyMosqueId": "نسخ الرقم"
+  ,"present": "حاضر"
+  ,"absent": "غائب"
+  ,"late": "متأخر"
+  ,"markAllPresent": "تحديد الكل حاضر"
+  ,"saveAllAttendance": "حفظ الكل"
+  ,"studentWelcome": "مرحباً بك في حلقتك"
+  ,"recentSubmissions": "آخر التسميعات والتقييمات"
+  ,"noSubmissions": "لا توجد تسميعات مسجلة بعد"
+  ,"waitingReview": "بانتظار تقييم المشرف"
+  ,"lastQuranBookmark": "العودة إلى آخر موضع في القرآن الكريم"
 }

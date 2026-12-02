@@ -149,4 +149,19 @@
   "newPassword": "New password",
   "savePassword": "Save password",
   "passwordChanged": "Password changed successfully"
+  ,"studentLogin": "Student login"
+  ,"staffLogin": "Admin & supervisors"
+  ,"mosqueId": "Mosque student ID"
+  ,"serverWaking": "Connecting to the server, please wait..."
+  ,"copyMosqueId": "Copy ID"
+  ,"present": "Present"
+  ,"absent": "Absent"
+  ,"late": "Late"
+  ,"markAllPresent": "Mark all present"
+  ,"saveAllAttendance": "Save all"
+  ,"studentWelcome": "Welcome to your circle"
+  ,"recentSubmissions": "Recent recitations and reviews"
+  ,"noSubmissions": "No recitations recorded yet"
+  ,"waitingReview": "Awaiting supervisor review"
+  ,"lastQuranBookmark": "Return to your last Quran position"
 }
