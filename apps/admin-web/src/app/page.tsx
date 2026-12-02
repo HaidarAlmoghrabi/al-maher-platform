@@ -36,7 +36,7 @@ const translations = {
   en: englishMessages,
 } satisfies Record<Locale, Record<string, string>>;
 
-const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/+$/, "");
 
 function saveFile(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob);
@@ -88,23 +88,40 @@ export default function Home() {
     suppliedToken?: string,
   ): Promise<T> => {
     let activeToken = suppliedToken ?? localStorage.getItem("al-maher-token") ?? "";
-    const execute = (accessToken: string) => fetch(`${apiBase}${path}`, {
-      ...init,
-      headers: {
-        "Content-Type": "application/json",
-        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        ...init.headers,
-      },
-    });
+    const execute = async (accessToken: string) => {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 15_000);
+      try {
+        return await fetch(`${apiBase}${path}`, {
+          ...init,
+          signal: controller.signal,
+          headers: {
+            "Content-Type": "application/json",
+            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+            ...init.headers,
+          },
+        });
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    };
     let response = await execute(activeToken);
     if (response.status === 401 && path !== "/auth/login" && path !== "/auth/refresh") {
       const refreshToken = localStorage.getItem("al-maher-refresh-token");
       if (refreshToken) {
-        const refreshed = await fetch(`${apiBase}/auth/refresh`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refreshToken }),
-        });
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 15_000);
+        let refreshed: Response;
+        try {
+          refreshed = await fetch(`${apiBase}/auth/refresh`, {
+            method: "POST",
+            signal: controller.signal,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ refreshToken }),
+          });
+        } finally {
+          window.clearTimeout(timeout);
+        }
         if (refreshed.ok) {
           const pair = await refreshed.json() as { accessToken: string; refreshToken: string };
           activeToken = pair.accessToken;
@@ -204,7 +221,13 @@ export default function Home() {
       setToken(result.accessToken);
       await loadDashboard(result.accessToken);
     } catch (error) {
-      setLoginError(error instanceof Error ? error.message : t.error);
+      if (error instanceof DOMException && error.name === "AbortError") {
+        setLoginError(t.networkTimeout);
+      } else if (error instanceof TypeError) {
+        setLoginError(t.networkError);
+      } else {
+        setLoginError(error instanceof Error ? error.message : t.error);
+      }
     } finally {
       setBusy(false);
     }

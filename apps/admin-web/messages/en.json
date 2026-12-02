@@ -26,6 +26,8 @@
   "cancel": "Cancel",
   "fullName": "Student name",
   "error": "Request failed",
+  "networkTimeout": "The server connection timed out. Check your network and try again.",
+  "networkError": "Could not reach the server. Check the network or API address.",
   "success": "Action completed",
   "noStudents": "There are no students in this circle",
   "admin": "Administrator",

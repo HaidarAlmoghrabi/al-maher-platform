@@ -19,8 +19,9 @@ export const redis: Redis | null = config.REDIS_URL
   ? new Redis(config.REDIS_URL, {
       lazyConnect: true,
       maxRetriesPerRequest: 1,
-      enableOfflineQueue: true,
-      retryStrategy: (times) => times > 10 ? null : Math.min(times * 200, 2_000),
+      enableOfflineQueue: false,
+      connectTimeout: 5_000,
+      retryStrategy: () => null,
     })
   : null;
 
@@ -38,7 +39,9 @@ export async function connectRedis(): Promise<void> {
     return;
   }
   try {
-    await redis.connect();
+    void redis.connect().catch((error: unknown) => {
+      console.error("Redis startup failed; using in-memory fallback:", error);
+    });
   } catch (error: unknown) {
     console.error("Redis startup failed; using in-memory fallback:", error);
   }
@@ -67,11 +70,28 @@ const createLimiterStore = (prefix: string) => process.env.NODE_ENV === "test" |
     });
 const app = express();
 app.disable("x-powered-by");
+
+app.use((req, res, next) => {
+  const startedAt = process.hrtime.bigint();
+  res.on("finish", () => {
+    const elapsedMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
+    console.log(`${req.method} ${req.originalUrl} -> ${res.statusCode} in ${elapsedMs.toFixed(1)}ms`);
+  });
+  next();
+});
+
+// Render and load balancers must receive a response before Redis/CORS/DB middleware.
+app.get("/", (_req, res) => res.status(200).json({ status: "ok" }));
+app.get("/health", (_req, res) => res.status(200).json({ status: "ok" }));
+
 app.use(helmet());
 const allowedOrigins = config.WEB_ORIGIN
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
+if (!allowedOrigins.includes("https://al-maher-web.onrender.com")) {
+  allowedOrigins.push("https://al-maher-web.onrender.com");
+}
 app.use(cors({
   credentials: true,
   origin: (origin, callback) => {
@@ -151,7 +171,6 @@ const openApi = {
 };
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApi));
 app.get("/openapi.json", (_req, res) => res.json(openApi));
-app.get("/health", (_req, res) => res.status(200).json({ status: "ok" }));
 app.get("/api/app-version", (_req, res) => res.json({
   latestVersion: config.APP_LATEST_VERSION,
   downloadUrl: config.APP_DOWNLOAD_URL ?? "",

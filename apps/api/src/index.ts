@@ -40,7 +40,7 @@ const announcementJob = cron.schedule("* * * * *", async () => {
 let server: ReturnType<typeof app.listen> | undefined;
 
 async function start(): Promise<void> {
-  await connectRedis();
+  void connectRedis();
   configureRateLimiting();
   server = app.listen(config.PORT, "0.0.0.0", () => console.log(`API listening on 0.0.0.0:${config.PORT}; Swagger: /docs`));
 }
