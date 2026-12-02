@@ -6,6 +6,10 @@
     "apps/admin-web"
   ],
   "scripts": {
+    "build:api": "npm run build -w @al-maher/api",
+    "start:api": "npm start -w @al-maher/api",
+    "start:api:prod": "npm run start:prod -w @al-maher/api",
+    "start:api:tsx": "npm run start:tsx -w @al-maher/api",
     "dev:api": "npm run dev -w @al-maher/api",
     "dev:web": "npm run dev -w @al-maher/admin-web",
     "build": "npm run build -w @al-maher/api && npm run build -w @al-maher/admin-web",

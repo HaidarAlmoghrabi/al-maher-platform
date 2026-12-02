@@ -15,12 +15,36 @@ import { allowRoles, createAccessToken, createRefreshToken, hashPassword, requir
 import { createDownloadUrl, createUploadUrl, objectExists } from "./storage";
 
 const prisma = new PrismaClient();
-const redis = new Redis(config.REDIS_URL, {
-  lazyConnect: true,
-  maxRetriesPerRequest: 1,
-  enableOfflineQueue: false,
-});
-const limiterStore = (prefix: string) => process.env.NODE_ENV === "test"
+export const redis: Redis | null = config.REDIS_URL
+  ? new Redis(config.REDIS_URL, {
+      lazyConnect: true,
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: true,
+      retryStrategy: (times) => times > 10 ? null : Math.min(times * 200, 2_000),
+    })
+  : null;
+
+if (redis) {
+  redis.on("error", (error: unknown) => {
+    console.error("Redis connection unavailable; continuing without Redis:", error);
+  });
+}
+
+export async function connectRedis(): Promise<void> {
+  if (!redis ||
+      redis.status === "ready" ||
+      redis.status === "connecting" ||
+      redis.status === "reconnecting") {
+    return;
+  }
+  try {
+    await redis.connect();
+  } catch (error: unknown) {
+    console.error("Redis startup failed; using in-memory fallback:", error);
+  }
+}
+
+const createLimiterStore = (prefix: string) => process.env.NODE_ENV === "test" || !redis || redis.status !== "ready"
   ? undefined
   : new RedisStore({
       prefix: `al-maher:rate-limit:${prefix}:`,
@@ -44,10 +68,37 @@ const limiterStore = (prefix: string) => process.env.NODE_ENV === "test"
 const app = express();
 app.disable("x-powered-by");
 app.use(helmet());
-app.use(cors({ origin: config.WEB_ORIGIN, credentials: true }));
+const allowedOrigins = config.WEB_ORIGIN
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+app.use(cors({
+  credentials: true,
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin) || allowedOrigins.includes("*")) {
+      callback(null, true);
+      return;
+    }
+    callback(new Error("Origin is not allowed by CORS"));
+  },
+}));
 app.use(express.json({ limit: "1mb" }));
-app.use("/auth/login", rateLimit({ windowMs: 15 * 60_000, limit: 10, standardHeaders: true, legacyHeaders: false, store: limiterStore("login") }));
-app.use("/auth/refresh", rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: true, legacyHeaders: false, store: limiterStore("refresh") }));
+export function configureRateLimiting(): void {
+  app.use("/auth/login", rateLimit({
+    windowMs: 15 * 60_000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    store: createLimiterStore("login"),
+  }));
+  app.use("/auth/refresh", rateLimit({
+    windowMs: 60_000,
+    limit: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    store: createLimiterStore("refresh"),
+  }));
+}
 
 const asyncRoute = (handler: (req: Request, res: Response) => Promise<unknown>) =>
   (req: Request, res: Response, next: NextFunction) => { void handler(req, res).catch(next); };
@@ -100,7 +151,7 @@ const openApi = {
 };
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApi));
 app.get("/openapi.json", (_req, res) => res.json(openApi));
-app.get("/health", (_req, res) => res.json({ status: "ok", timezone: config.TZ }));
+app.get("/health", (_req, res) => res.status(200).json({ status: "ok" }));
 app.get("/api/app-version", (_req, res) => res.json({
   latestVersion: config.APP_LATEST_VERSION,
   downloadUrl: config.APP_DOWNLOAD_URL ?? "",
@@ -199,7 +250,7 @@ app.use(rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => req.authUser!.id,
-  store: limiterStore("authenticated"),
+  store: createLimiterStore("authenticated"),
 }));
 
 app.get("/me", asyncRoute(async (req, res) => {
@@ -506,12 +557,20 @@ app.post("/announcements", allowRoles(UserRole.SUPER_ADMIN, UserRole.SUPERVISOR)
 app.get("/wisdom/today", asyncRoute(async (_req, res) => {
   const today = new Date(new Date().toLocaleDateString("en-CA", { timeZone: config.TZ }) + "T00:00:00.000Z");
   const cacheKey = `daily-wisdom:${today.toISOString().slice(0, 10)}`;
-  if (process.env.NODE_ENV !== "test") {
-    const cached = await redis.get(cacheKey);
-    if (cached) return res.json(JSON.parse(cached));
+  if (process.env.NODE_ENV !== "test" && redis?.status === "ready") {
+    try {
+      const cached = await redis.get(cacheKey);
+      if (cached) return res.json(JSON.parse(cached));
+    } catch (error: unknown) {
+      console.error("Redis wisdom cache read failed; continuing without cache:", error);
+    }
   }
   const wisdom = await prisma.dailyWisdom.findUnique({ where: { date: today } });
-  if (wisdom && process.env.NODE_ENV !== "test") await redis.set(cacheKey, JSON.stringify(wisdom), "EX", 86_400);
+  if (wisdom && process.env.NODE_ENV !== "test" && redis?.status === "ready") {
+    await redis.set(cacheKey, JSON.stringify(wisdom), "EX", 86_400).catch((error: unknown) => {
+      console.error("Redis wisdom cache write failed; continuing without cache:", error);
+    });
+  }
   return res.json(wisdom);
 }));
 app.post("/wisdom", allowRoles(UserRole.SUPER_ADMIN), asyncRoute(async (req, res) => {
@@ -630,4 +689,4 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   return res.status(500).json({ error: "Internal server error" });
 });
 
-export { app, prisma, redis, sendThursdayReminders, notifyAnnouncement };
+export { app, prisma, sendThursdayReminders, notifyAnnouncement };

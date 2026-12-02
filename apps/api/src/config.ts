@@ -3,16 +3,24 @@ import { z } from "zod";
 
 const schema = z.object({
   DATABASE_URL: z.string().url(),
-  REDIS_URL: z.string().url().default("redis://localhost:6379"),
+  REDIS_URL: z.preprocess(
+    (value) => value === "" ? undefined : value,
+    z.string().url().optional(),
+  ),
   JWT_ACCESS_SECRET: z.string().min(32),
   JWT_REFRESH_SECRET: z.string().min(32),
   JWT_REFRESH_TTL: z.string().default("7d"),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(60).default(2000),
   JWT_ACCESS_TTL: z.string().default("15m"),
-  PORT: z.coerce.number().int().positive().default(4000),
-  WEB_ORIGIN: z.string().url().default("http://localhost:3000"),
+  PORT: z.coerce.number().int().positive().default(
+    Number(process.env.PORT ?? 4000),
+  ),
+  WEB_ORIGIN: z.string().min(1).default("http://localhost:3000"),
   S3_ENDPOINT: z.string().url().default("http://localhost:9000"),
-  S3_PUBLIC_ENDPOINT: z.string().url().optional(),
+  S3_PUBLIC_ENDPOINT: z.preprocess(
+    (value) => value === "" ? undefined : value,
+    z.string().url().optional(),
+  ),
   S3_REGION: z.string().default("us-east-1"),
   S3_BUCKET: z.string().default("al-maher-media"),
   S3_ACCESS_KEY: z.string().default("minioadmin"),

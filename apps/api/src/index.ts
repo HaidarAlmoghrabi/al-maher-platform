@@ -1,6 +1,6 @@
 import cron from "node-cron";
 import { config } from "./config";
-import { app, notifyAnnouncement, prisma, redis, sendThursdayReminders } from "./server";
+import { app, configureRateLimiting, connectRedis, notifyAnnouncement, prisma, redis, sendThursdayReminders } from "./server";
 
 const thursdayJob = cron.schedule("0 10 * * 4", () => {
   void sendThursdayReminders().catch((error: unknown) => console.error("Scheduled reminder failed:", error));
@@ -40,16 +40,18 @@ const announcementJob = cron.schedule("* * * * *", async () => {
 let server: ReturnType<typeof app.listen> | undefined;
 
 async function start(): Promise<void> {
-  await redis.connect();
-  server = app.listen(config.PORT, () => console.log(`API listening on http://localhost:${config.PORT}; Swagger: /docs`));
+  await connectRedis();
+  configureRateLimiting();
+  server = app.listen(config.PORT, "0.0.0.0", () => console.log(`API listening on 0.0.0.0:${config.PORT}; Swagger: /docs`));
 }
 
 function shutdown(): void {
   thursdayJob.stop();
   retentionJob.stop();
   announcementJob.stop();
-  if (server) server.close(() => { void Promise.all([prisma.$disconnect(), redis.quit()]); });
-  else void Promise.all([prisma.$disconnect(), redis.quit()]);
+  const redisCleanup = redis?.status === "ready" ? redis.quit() : Promise.resolve();
+  if (server) server.close(() => { void Promise.all([prisma.$disconnect(), redisCleanup]); });
+  else void Promise.all([prisma.$disconnect(), redisCleanup]);
 }
 
 process.on("SIGTERM", shutdown);

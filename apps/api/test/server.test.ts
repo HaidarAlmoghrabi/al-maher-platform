@@ -21,7 +21,7 @@ describe("API HTTP integration", () => {
   it("serves health and OpenAPI endpoints without database credentials", async () => {
     const health = await fetch(`${baseUrl}/health`);
     expect(health.status).toBe(200);
-    await expect(health.json()).resolves.toMatchObject({ status: "ok", timezone: "Asia/Damascus" });
+    await expect(health.json()).resolves.toMatchObject({ status: "ok" });
 
     const openapi = await fetch(`${baseUrl}/openapi.json`);
     expect(openapi.status).toBe(200);
