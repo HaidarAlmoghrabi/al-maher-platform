@@ -1023,7 +1023,7 @@ export default function Home() {
         <header className="topbar">
           <div className="breadcrumbs">{t.subtitle} <span>·</span> {activeSectionLabel}</div>
           <div className="toolbar">
-            <button className="icon-button" aria-label="Toggle theme" onClick={() => setDark(!dark)}>{dark ? "☼" : "☾"}</button>
+            <button className="icon-button" aria-label={t.toggleTheme} onClick={() => setDark(!dark)}>{dark ? "☼" : "☾"}</button>
             <button className="language-button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? t.englishShort : t.arabicShort}</button>
             <button type="button" className="icon-button" aria-label={t.replayTour} title={t.replayTour} onClick={startTour}>ⓘ</button>
             <div className="avatar">{user.fullName.slice(0, 1)}</div>
