@@ -1,11 +1,12 @@
 @import "tailwindcss";
 
-:root { color-scheme: dark; --gold: #d4af37; --gold-soft: #c5a059; --green: #2ecc71; }
+:root { color-scheme: dark; --gold: #D4AF37; --gold-soft: #E5C158; --green: #36C98F; }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Arial, "Noto Sans Arabic", sans-serif; }
 button { font: inherit; cursor: pointer; }
-.shell { min-height: 100vh; display: flex; background: #121212; color: #f5f0e6; --surface: #1c1c1e; --surface2: #252522; --border: #51452b; --muted: #aaa392; }
-.shell.light { background: #F8F6F0; color: #14281D; color-scheme: light; --surface: #FFFFFF; --surface2: #F3EFE5; --border: rgba(184,146,70,.22); --muted: #64705F; --gold: #A87907; --gold-soft: #C59B27; --green: #1B7F4B; }
+.primary-button,.secondary-button,.icon-button,.language-button,.action-card,.nav-item { transition:color .18s ease,background-color .18s ease,border-color .18s ease,box-shadow .18s ease,transform .18s ease; }
+.shell { min-height: 100vh; display: flex; background-color: #041E18; background-image:radial-gradient(ellipse at 50% -12%,rgba(212,175,55,.09),transparent 55%),repeating-linear-gradient(45deg,transparent 0 34px,rgba(212,175,55,.012) 35px 36px),repeating-linear-gradient(-45deg,transparent 0 34px,rgba(212,175,55,.012) 35px 36px); color: #F8F9FA; --surface: #0B352B; --surface2: #0F3D32; --border: rgba(212,175,55,.2); --muted: #94B4A9; }
+.shell.light { background:#F8F6F0; background-image:none; color: #14281D; color-scheme: light; --surface: #FFFFFF; --surface2: #F3F1E8; --border: rgba(184,146,70,.22); --muted: #5E6F64; --gold: #8A6706; --gold-soft: #B8860B; --green: #137A4A; }
 .shell.light .sidebar,.shell.light .topbar,.shell.light .login-card,.shell.light .student-form,.shell.light .stat-card,.shell.light .action-card,.shell.light .data-row,.shell.light .quran-layout,.shell.light .calendar-card,.shell.light .profile-chip { box-shadow:0 10px 32px rgba(64,52,28,.055); }
 .shell.light .calendar-card { background:radial-gradient(ellipse at 50% 0,rgba(197,155,39,.10),transparent 55%),#FFFFFF; }
 .shell.light .nav-item.active { background:linear-gradient(110deg,rgba(184,146,70,.13),rgba(184,146,70,.03)); }
@@ -36,16 +37,28 @@ nav { display: grid; gap: 8px; }
 h1 { margin:7px 0; font-size:26px; } .welcome p:last-child { color:var(--muted); margin:0; font-size:14px; }
 .profile-chip { display:flex; align-items:center; gap:10px; border:1px solid var(--border); background:var(--surface); padding:8px 13px; border-radius:14px; }
 .profile-chip strong,.profile-chip small { display:block; font-size:12px; } .profile-chip small { color:var(--muted); margin-top:4px; }
-.calendar-card { border:1px solid var(--gold-soft); border-radius:20px; padding:22px 24px 18px; background:radial-gradient(ellipse at 50% 20%,#d4af3716,transparent 58%),var(--surface); box-shadow:0 0 24px #d4af370b; }
+.calendar-card { border:1px solid var(--border); border-radius:22px; padding:22px 24px 18px; background:radial-gradient(ellipse at 50% 20%,#d4af3716,transparent 58%),linear-gradient(145deg,#0F3D32,#0B352B 65%,#082B23); box-shadow:0 20px 50px #00120d66,0 0 24px #d4af3710; }
+.shell.light .calendar-card { background:radial-gradient(ellipse at 50% 0,rgba(197,155,39,.10),transparent 55%),#fff; }
 .calendar-top { display:flex; justify-content:space-between; color:var(--muted); font-size:12px; }
 .hijri { color:var(--gold); }
-.calendar-main { text-align:center; padding:12px 0 21px; display:grid; gap:8px; }
+.calendar-main { min-height:110px; text-align:center; padding:16px 0 21px; display:grid; place-content:center; gap:8px; }
 .ornament { color:var(--gold); font-family:Georgia,serif; font-size:26px; }
 .calendar-main strong { font-size:16px; }
-.next-prayer { color:var(--muted); font-size:12px; } .next-prayer b { color:var(--green); margin-inline-start:8px; font-variant-numeric:tabular-nums; }
-.prayer-strip { border-top:1px solid var(--border); padding-top:14px; display:grid; grid-template-columns:repeat(6,1fr); gap:8px; }
-.prayer { display:grid; gap:7px; text-align:center; padding:8px 4px; color:var(--muted); font-size:12px; border-radius:10px; }
+.next-prayer { display:grid; justify-items:center; gap:5px; color:var(--muted); font-size:13px; }
+.next-prayer strong { color:var(--gold); font-size:18px; }
+.next-prayer b { color:var(--green); font-size:clamp(26px,5vw,40px); font-weight:600; letter-spacing:.08em; font-variant-numeric:tabular-nums; }
+.date-picker-row { display:flex; align-items:center; justify-content:center; gap:10px; margin:18px auto 4px; }
+.date-step-button { width:42px; height:42px; border:1px solid var(--border); border-radius:13px; background:var(--surface); color:var(--gold); font-size:24px; transition:transform .18s ease,border-color .18s ease; }
+.date-step-button:hover { transform:translateY(-2px); border-color:var(--gold); }
+.selected-date-button { display:grid; gap:4px; min-width:min(100%,290px); border:0; background:transparent; color:inherit; text-align:center; }
+.selected-date-button span { color:var(--gold); font-size:13px; }
+.selected-date-button strong { font-size:16px; }
+.selected-date-button small { color:var(--muted); font-size:11px; }
+.today-button { border:1px solid var(--border); border-radius:999px; padding:8px 11px; background:var(--surface); color:var(--gold); font-size:11px; }
+.prayer-strip { border-top:1px solid var(--border); padding-top:14px; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; }
+.prayer { display:grid; gap:7px; text-align:center; padding:11px 6px; color:var(--muted); font-size:12px; border:1px solid transparent; border-radius:12px; }
 .prayer b { color:inherit; font-size:13px; font-weight:500; } .prayer.next { color:var(--green); background:#2ecc710c; }
+.prayer.next { color:var(--gold); border-color:rgba(212,175,55,.48); background:rgba(212,175,55,.09); box-shadow:0 0 20px rgba(212,175,55,.08); }
 .section-heading { display:flex; justify-content:space-between; align-items:center; margin:30px 0 13px; }
 .section-heading h2 { font-size:16px; margin:0; } .section-heading .muted { font-size:12px; }
 .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
@@ -98,9 +111,9 @@ h1 { margin:7px 0; font-size:26px; } .welcome p:last-child { color:var(--muted);
 .qr-card p { margin:0 0 10px; }
 .qr-card code { overflow-wrap:anywhere; color:var(--muted); font-size:12px; }
 .qr-preview { padding:14px; border-radius:12px; background:#fff; }
-.download-shell { min-height:100vh; display:grid; place-items:center; padding:24px; background:#121212; color:#f5f0e6; }
+.download-shell { min-height:100vh; display:grid; place-items:center; padding:24px; background:#041E18; color:#F8F9FA; }
 .download-shell.light { background:#faf8f5; color:#3d382e; }
-.download-card { width:min(100%,560px); display:grid; justify-items:center; gap:18px; padding:30px; border:1px solid var(--gold-soft); border-radius:24px; background:#1c1c1e; text-align:center; box-shadow:0 14px 60px #0005; }
+.download-card { width:min(100%,560px); display:grid; justify-items:center; gap:18px; padding:30px; border:1px solid var(--gold-soft); border-radius:24px; background:#0B352B; text-align:center; box-shadow:0 14px 60px #0005; }
 .download-shell.light .download-card { background:#fff; }
 .download-logo { width:110px; height:110px; object-fit:contain; }
 .download-card h1 { margin:0; color:var(--gold); }
@@ -192,6 +205,14 @@ h1 { margin:7px 0; font-size:26px; } .welcome p:last-child { color:var(--muted);
 .submission-history { grid-column:2; grid-row:2 / span 2; border:1px solid var(--border); border-radius:14px; background:var(--surface); padding:14px; }
 .submission-row { display:grid; grid-template-columns:auto auto 1fr; gap:8px; align-items:center; border-top:1px solid var(--border); padding:9px 0; font-size:11px; }
 .submission-row strong { color:var(--gold); }
+.date-picker-dialog { width:min(100%,390px); }
+.date-picker-dialog>p { margin:0; }
+.date-picker-dialog input[type=date] { color-scheme:dark; }
+.shell.light .date-picker-dialog input[type=date] { color-scheme:light; }
+.mobile-more-backdrop { position:fixed; z-index:6; inset:0; display:flex; align-items:flex-end; justify-content:center; padding:16px 14px 82px; background:#0008; }
+.mobile-more-menu { display:grid; gap:7px; width:min(100%,420px); padding:14px; border:1px solid var(--gold-soft); border-radius:20px; background:var(--surface); box-shadow:0 20px 60px #0007; animation:sectionEnter .2s ease both; }
+.mobile-more-menu .logout-button { margin-top:5px; }
+.shell button:focus-visible,.shell input:focus-visible,.shell select:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
 .submission-row small { color:var(--muted); text-align:end; }
 .resume-quran-card { grid-column:1; display:flex; align-items:center; gap:12px; border:1px solid var(--border); border-radius:14px; background:var(--surface); color:inherit; padding:13px; text-align:start; }
 .resume-quran-card>span { color:var(--gold); font-size:24px; }.resume-quran-card div { display:grid; flex:1; }.resume-quran-card small { color:var(--muted); margin-top:4px; }
@@ -232,7 +253,7 @@ h1 { margin:7px 0; font-size:26px; } .welcome p:last-child { color:var(--muted);
   h1 { font-size:21px; } .calendar-card { padding:17px 12px 13px; }
   .prayer-strip { gap:2px; } .prayer { font-size:10px; padding-inline:1px; } .prayer b { font-size:11px; }
   .stats { grid-template-columns:1fr; gap:9px; } .stat-card { min-height:112px; } .actions { grid-template-columns:1fr; gap:9px; }
-  .mobile-nav { display:flex; position:fixed; z-index:5; bottom:12px; inset-inline:14px; justify-content:space-around; align-items:center; height:58px; border:1px solid var(--gold-soft); border-radius:19px; background:#1c1c1ef2; color:#aaa392; box-shadow:0 8px 30px #0005; }
+  .mobile-nav { display:flex; position:fixed; z-index:5; bottom:12px; inset-inline:14px; justify-content:space-around; align-items:center; height:58px; border:1px solid var(--gold-soft); border-radius:19px; background:color-mix(in srgb,var(--surface) 94%,transparent); color:var(--muted); box-shadow:0 8px 30px #0005; backdrop-filter:blur(16px); }
   .mobile-nav button { border:0; background:transparent; color:inherit; font-size:19px; width:38px; height:38px; display:grid; place-items:center; } .mobile-nav .mobile-active { color:var(--gold); border:1px solid var(--gold); border-radius:12px; }
   .toolbar { gap:6px; } .toolbar .icon-button { min-width:34px; }
   .download-card { padding:23px 18px; }
@@ -256,16 +277,24 @@ h1 { margin:7px 0; font-size:26px; } .welcome p:last-child { color:var(--muted);
   .public-actions { gap:5px; }
   .public-actions .secondary-button { padding:8px; font-size:10px; }
   .public-content { width:min(100% - 22px,1100px); padding-top:20px; }
-  .public-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; padding:4px; }
+  .public-content { padding-bottom:100px; }
+  .public-tabs { position:fixed; z-index:5; bottom:12px; inset-inline:14px; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; padding:5px; margin:0; border-color:var(--gold-soft); border-radius:19px; background:color-mix(in srgb,var(--surface) 94%,transparent); box-shadow:0 8px 30px #0005; backdrop-filter:blur(16px); }
   .public-tabs button { padding:10px 3px; font-size:11px; }
   .wisdom-card { align-items:stretch; flex-direction:column; padding:16px; }
   .wisdom-actions .secondary-button { flex:1; padding-inline:8px; font-size:11px; }
   .calendar-weekday { font-size:9px; }
+  .date-picker-row { gap:5px; }
+  .selected-date-button { min-width:0; flex:1; }
+  .selected-date-button strong { font-size:13px; }
+  .date-step-button { width:36px; height:38px; flex:none; }
+  .today-button { padding:7px; }
+  .prayer-strip { grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
+  .prayer { border-color:var(--border); background:var(--surface); }
   .month-day { min-width:0; min-height:78px; padding:6px 3px; }
   .month-day b { font-size:9px; }
   .reciter-controls { align-items:stretch; flex-direction:column; }
   .reciter-controls label { justify-content:space-between; }
-  .sticky-audio-player { bottom:4px; margin-inline:5px; padding:10px; }
+  .sticky-audio-player { bottom:82px; margin-inline:5px; padding:10px; }
   .audio-controls { gap:5px; }
   .audio-controls .primary-button,.audio-controls .secondary-button { padding:6px 8px; font-size:10px; }
   .setting-row { flex-wrap:wrap; }

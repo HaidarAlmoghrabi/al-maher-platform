@@ -11,6 +11,7 @@ import { fetchSurah, QURAN_SURAHS, QuranSurah } from "./lib/quran";
 import { getNextPrayer, getPrayerDay, PrayerKey } from "./lib/prayer";
 import { formatAudioDuration, QURAN_RECITERS, quranAudioUrl } from "./lib/quran-audio";
 import { PublicPortal } from "./public-portal";
+import { OFFLINE_WISDOM } from "./lib/wisdom-fallback";
 
 type Locale = "ar" | "en";
 type SessionUser = {
@@ -64,7 +65,7 @@ type LessonProgress = {
 type AttendanceEntry = { id: string; status: string; sessionDate: string; student: { fullName: string }; circle: Circle };
 type Announcement = { id: string; titleAr: string; titleEn: string; bodyAr: string; bodyEn: string };
 type Page<T> = { items: T[]; total: number };
-type Section = "overview" | "quran" | "calendar" | "students" | "lessons" | "attendance" | "announcements" | "organization";
+type Section = "overview" | "quran" | "students" | "lessons" | "attendance" | "announcements" | "organization";
 type InstallPrompt = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
@@ -90,6 +91,12 @@ function saveFile(blob: Blob, fileName: string) {
   link.download = fileName;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+function getDayOfYear(date: Date) {
+  const start = Date.UTC(date.getUTCFullYear(), 0, 0);
+  const current = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  return Math.floor((current - start) / 86_400_000);
 }
 
 function visibleTourTarget(name: string): Element {
@@ -122,6 +129,7 @@ export default function Home() {
   const [showLevelForm, setShowLevelForm] = useState(false);
   const [showCircleForm, setShowCircleForm] = useState(false);
   const [showSupervisorForm, setShowSupervisorForm] = useState(false);
+  const [showMobileMore, setShowMobileMore] = useState(false);
   const [attendanceStatuses, setAttendanceStatuses] = useState<Record<string, "PRESENT" | "ABSENT" | "LATE">>({});
   const [section, setSection] = useState<Section>("overview");
   const [organizationTab, setOrganizationTab] = useState<"levels" | "circles" | "supervisors" | "qr">("levels");
@@ -137,6 +145,8 @@ export default function Home() {
   const [showSupervisorPassword, setShowSupervisorPassword] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [calendarDate, setCalendarDate] = useState(() => new Date());
+  const [showCalendarPicker, setShowCalendarPicker] = useState(false);
+  const [calendarInput, setCalendarInput] = useState("");
   const [quranSearch, setQuranSearch] = useState("");
   const [selectedSurah, setSelectedSurah] = useState(1);
   const [quranFontSize, setQuranFontSize] = useState(30);
@@ -895,27 +905,52 @@ export default function Home() {
     setInstallPrompt(null);
   }
 
+  async function copyDailyWisdom() {
+    try {
+      await navigator.clipboard.writeText(locale === "ar" ? currentWisdom.ar : currentWisdom.en);
+      setNotice(t.success);
+    } catch (error) {
+      console.error("Wisdom copy failed:", error);
+      setNotice(t.error);
+    }
+  }
+
+  async function shareDailyWisdom() {
+    const text = locale === "ar" ? currentWisdom.ar : currentWisdom.en;
+    if (!navigator.share) {
+      await copyDailyWisdom();
+      return;
+    }
+    try {
+      await navigator.share({ title: t.dailyWisdom, text });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      console.error("Wisdom sharing failed:", error);
+      setNotice(t.error);
+    }
+  }
+
   const date = new Intl.DateTimeFormat(locale === "ar" ? "ar-SY" : "en-US", {
     weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Damascus",
   }).format(new Date());
-  const weekday = new Intl.DateTimeFormat(locale === "ar" ? "ar-SY" : "en-US", {
-    weekday: "long", timeZone: "Asia/Damascus",
-  }).format(new Date());
+  const selectedIsToday = calendarDate.toDateString() === now.toDateString();
   const hijriDate = new Intl.DateTimeFormat(locale === "ar" ? "ar-SY-u-ca-islamic" : "en-US-u-ca-islamic", {
     weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Damascus",
-  }).format(now);
+  }).format(calendarDate);
   const damascusPrayers = getPrayerDay(now);
   const nextPrayer = getNextPrayer(now, damascusPrayers);
+  const selectedPrayers = getPrayerDay(calendarDate);
   const prayerEntries: { key: PrayerKey; label: string; time: Date }[] = [
-    { key: "fajr", label: t.prayerFajr, time: damascusPrayers.fajr },
-    { key: "sunrise", label: t.prayerSunrise, time: damascusPrayers.sunrise },
-    { key: "dhuhr", label: t.prayerDhuhr, time: damascusPrayers.dhuhr },
-    { key: "asr", label: t.prayerAsr, time: damascusPrayers.asr },
-    { key: "maghrib", label: t.prayerMaghrib, time: damascusPrayers.maghrib },
-    { key: "isha", label: t.prayerIsha, time: damascusPrayers.isha },
+    { key: "fajr", label: t.prayerFajr, time: selectedPrayers.fajr },
+    { key: "sunrise", label: t.prayerSunrise, time: selectedPrayers.sunrise },
+    { key: "dhuhr", label: t.prayerDhuhr, time: selectedPrayers.dhuhr },
+    { key: "asr", label: t.prayerAsr, time: selectedPrayers.asr },
+    { key: "maghrib", label: t.prayerMaghrib, time: selectedPrayers.maghrib },
+    { key: "isha", label: t.prayerIsha, time: selectedPrayers.isha },
   ];
   const countdownSeconds = nextPrayer ? Math.max(0, Math.floor((nextPrayer.time.getTime() - now.getTime()) / 1000)) : 0;
   const countdown = `${Math.floor(countdownSeconds / 3600).toString().padStart(2, "0")}:${Math.floor((countdownSeconds % 3600) / 60).toString().padStart(2, "0")}:${(countdownSeconds % 60).toString().padStart(2, "0")}`;
+  const currentWisdom = OFFLINE_WISDOM[(getDayOfYear(now) - 1) % OFFLINE_WISDOM.length];
 
   if (!user) {
     if (standaloneMode === null) {
@@ -995,7 +1030,6 @@ export default function Home() {
   const nav: { id: Section; label: string }[] = [
     { id: "overview", label: t.overview },
     { id: "quran", label: t.quran },
-    { id: "calendar", label: t.fullCalendar },
     { id: "lessons", label: t.lessons },
     { id: "announcements", label: t.announcements },
     ...(user.role !== "STUDENT"
@@ -1006,6 +1040,15 @@ export default function Home() {
       : []),
     ...(user.role === "SUPER_ADMIN" ? [{ id: "organization" as const, label: t.organization }] : []),
   ];
+  const navIcons: Record<Section, string> = {
+    overview: "⌂",
+    quran: "۞",
+    students: "♙",
+    lessons: "▤",
+    attendance: "✓",
+    announcements: "◉",
+    organization: "⚙",
+  };
   const activeSectionLabel = nav.find((item) => item.id === section)?.label ?? t.overview;
   const roleLabel = user.role === "SUPER_ADMIN" ? t.admin : user.role === "SUPERVISOR" ? t.supervisor : t.roleStudent;
 
@@ -1014,7 +1057,7 @@ export default function Home() {
       <aside className="sidebar">
         <div className="brand"><Image src="/logo.png" width={52} height={52} alt="" className="logo" /><div><strong>{t.title}</strong><span>{t.mosque}</span></div></div>
         <nav aria-label={t.mainNavigation}>
-          {nav.map((item, index) => <button data-tour={item.id === "lessons" ? "lessons" : item.id === "attendance" ? "practice" : item.id === "announcements" ? "announcements" : undefined} className={`nav-item ${section === item.id ? "active" : ""}`} key={item.id} onClick={() => setSection(item.id)}><span className="nav-icon">{["⌂", "۞", "◷", "♙", "▤", "✓", "◉", "⚙"][index]}</span>{item.label}</button>)}
+          {nav.map((item) => <button data-tour={item.id === "lessons" ? "lessons" : item.id === "attendance" ? "practice" : item.id === "announcements" ? "announcements" : undefined} className={`nav-item ${section === item.id ? "active" : ""}`} key={item.id} onClick={() => setSection(item.id)}><span className="nav-icon">{navIcons[item.id]}</span>{item.label}</button>)}
         </nav>
         <button className="logout-button" onClick={() => void logout()}>{t.logout}</button>
         <div className="sidebar-footer">{t.mosque}</div>
@@ -1039,8 +1082,29 @@ export default function Home() {
           {section === "overview" && <>
           <section className="calendar-card" data-tour="calendar" aria-label={date}>
             <div className="calendar-top"><span className="location">◉ {t.location}</span><span className="hijri">{hijriDate}</span></div>
-            <div className="calendar-main"><span className="ornament">{weekday || t.friday}</span><strong>{date}</strong><span className="next-prayer">{nextPrayer ? `${t.nextPrayer}: ` : ""}{nextPrayer && prayerEntries.find((entry) => entry.key === nextPrayer.key)?.label}<b>{nextPrayer ? countdown : ""}</b></span></div>
-            <div className="prayer-strip">{prayerEntries.map((entry) => <div className={`prayer ${nextPrayer?.key === entry.key ? "next" : ""}`} key={entry.key}><span>{entry.label}</span><b>{entry.time.toLocaleTimeString(locale === "ar" ? "ar-SY" : "en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Damascus" })}</b></div>)}</div>
+            <div className="date-picker-row">
+              <button type="button" className="date-step-button" aria-label={t.previousDay} onClick={() => setCalendarDate((value) => new Date(value.getFullYear(), value.getMonth(), value.getDate() - 1, 12))}>‹</button>
+              <button type="button" className="selected-date-button" onClick={() => {
+                const value = calendarDate;
+                setCalendarInput(`${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`);
+                setShowCalendarPicker(true);
+              }}>
+                <span>{new Intl.DateTimeFormat(locale === "ar" ? "ar-SY" : "en-US", { weekday: "long", timeZone: "Asia/Damascus" }).format(calendarDate)}</span>
+                <strong>{new Intl.DateTimeFormat(locale === "ar" ? "ar-SY" : "en-US", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Damascus" }).format(calendarDate)}</strong>
+                <small>{t.chooseDate}</small>
+              </button>
+              <button type="button" className="date-step-button" aria-label={t.nextDay} onClick={() => setCalendarDate((value) => new Date(value.getFullYear(), value.getMonth(), value.getDate() + 1, 12))}>›</button>
+              {!selectedIsToday && <button type="button" className="today-button" onClick={() => setCalendarDate(new Date())}>{t.today}</button>}
+            </div>
+            <div className="calendar-main"><span className="next-prayer">{t.nextPrayer}: {nextPrayer && prayerEntries.find((entry) => entry.key === nextPrayer.key)?.label} <strong>{nextPrayer?.time.toLocaleTimeString(locale === "ar" ? "ar-SY-u-nu-latn" : "en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Damascus" })}</strong><b>{countdown}</b></span></div>
+            <div className="prayer-strip">{prayerEntries.map((entry) => <div className={`prayer ${selectedIsToday && nextPrayer?.key === entry.key ? "next" : ""}`} key={entry.key}><span>{entry.label}</span><b>{entry.time.toLocaleTimeString(locale === "ar" ? "ar-SY-u-nu-latn" : "en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Damascus" })}</b></div>)}</div>
+          </section>
+          <section className="wisdom-card">
+            <div><p className="eyebrow">{t.dailyWisdom}</p><blockquote>{locale === "ar" ? currentWisdom.ar : currentWisdom.en}</blockquote></div>
+            <div className="wisdom-actions">
+              <button type="button" className="secondary-button" onClick={() => void copyDailyWisdom()}>{t.copyWisdom}</button>
+              <button type="button" className="secondary-button" onClick={() => void shareDailyWisdom()}>{t.shareWisdom}</button>
+            </div>
           </section>
           {user.role === "STUDENT" && user.studentDashboard && <section className="student-dashboard section-enter">
             <article className="student-welcome-card">
@@ -1077,45 +1141,6 @@ export default function Home() {
             {user.role === "SUPERVISOR" && <button className="action-card" onClick={() => void sendReminder()} disabled={busy}><span>◷</span><strong>{t.sendReminder}</strong><small>{t.notifyCircle}</small></button>}
           </div>
           </>}
-          {section === "calendar" && <section className="calendar-section section-enter">
-            <div className="section-heading"><h2>{t.fullCalendar}</h2><div className="calendar-controls">
-              <button className="secondary-button" type="button" onClick={() => setCalendarDate((date) => new Date(date.getFullYear(), date.getMonth() - 1, 1))}>‹</button>
-              <strong>{new Intl.DateTimeFormat(locale === "ar" ? "ar-SY" : "en-US", { month: "long", year: "numeric", timeZone: "Asia/Damascus" }).format(calendarDate)}</strong>
-              <button className="secondary-button" type="button" onClick={() => setCalendarDate((date) => new Date(date.getFullYear(), date.getMonth() + 1, 1))}>›</button>
-            </div></div>
-            <div className="month-calendar">
-              {(() => {
-                const year = calendarDate.getFullYear();
-                const month = calendarDate.getMonth();
-                const start = new Date(year, month, 1);
-                const daysInMonth = new Date(year, month + 1, 0).getDate();
-                const offset = (start.getDay() + 6) % 7;
-                const cells: (Date | null)[] = [
-                  ...Array.from({ length: offset }, () => null),
-                  ...Array.from({ length: daysInMonth }, (_, index) => new Date(year, month, index + 1, 12)),
-                ];
-                while (cells.length % 7) cells.push(null);
-                return cells.map((day, index) => {
-                  if (!day) return <div className="month-day empty" key={`empty-${index}`} />;
-                  const prayers = getPrayerDay(day);
-                  const hijri = new Intl.DateTimeFormat(locale === "ar" ? "ar-SY-u-ca-islamic" : "en-US-u-ca-islamic", { day: "numeric", month: "short", timeZone: "Asia/Damascus" }).format(day);
-                  const isToday = day.toDateString() === now.toDateString();
-                  return <button type="button" className={`month-day ${isToday ? "today" : ""}`} key={day.toISOString()} onClick={() => setCalendarDate(day)}>
-                    <span className="month-day-number">{day.getDate()}</span>
-                    <small>{hijri}</small>
-                    <b>{prayers.fajr.toLocaleTimeString(locale === "ar" ? "ar-SY" : "en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Damascus" })}</b>
-                  </button>;
-                });
-              })()}
-            </div>
-            <section className="selected-prayers">
-              <h2>{t.calendarSelectedDay} · {new Intl.DateTimeFormat(locale === "ar" ? "ar-SY" : "en-US", { dateStyle: "full", timeZone: "Asia/Damascus" }).format(calendarDate)}</h2>
-              <div className="prayer-strip">{prayerEntries.map((entry) => {
-                const time = getPrayerDay(calendarDate)[entry.key];
-                return <div className="prayer" key={entry.key}><span>{entry.label}</span><b>{time.toLocaleTimeString(locale === "ar" ? "ar-SY" : "en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Damascus" })}</b></div>;
-              })}</div>
-            </section>
-          </section>}
           {section === "quran" && <section className="quran-section section-enter">
             <div className="section-heading quran-heading">
               <div><h2>{t.quran}</h2><p className="muted">{t.quranSubtitle}</p></div>
@@ -1154,7 +1179,7 @@ export default function Home() {
                   <button type="button" className="secondary-button" disabled={selectedSurah >= 114} onClick={() => setSelectedSurah((number) => number + 1)}>‹</button>
                 </div>
                 {quranLoading ? <div className="quran-loading">{t.loadingQuran}</div> : quranError ? <div className="error-message">{quranError}</div> : quranSurah && <div className="quran-ayahs" style={{ fontSize: `${quranFontSize}px` }}>
-                  <div className="surah-title">سورة {quranSurah.name}</div>
+                  <div className="surah-title">سورة {QURAN_SURAHS[selectedSurah - 1]?.arabicName ?? quranSurah.name}</div>
                   {selectedSurah !== 9 && <div className="basmallah">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>}
                   {quranSurah.ayahs.map((ayah) => <span id={`ayah-${ayah.numberInSurah}`} className="quran-ayah" key={ayah.number} onClick={() => saveQuranBookmark(selectedSurah, ayah.numberInSurah)}>{ayah.text} <b>{ayah.numberInSurah}</b></span>)}
                 </div>}
@@ -1339,7 +1364,37 @@ export default function Home() {
             <video controls autoPlay playsInline src={lessonVideo.url} />
             <div className="form-actions"><button type="button" className="secondary-button" onClick={() => setLessonVideo(null)}>{t.closePlayer}</button></div>
           </section></div>}
-          <div className="mobile-nav">{nav.map((item, index) => <button type="button" data-tour={item.id === "lessons" ? "lessons" : item.id === "attendance" ? "practice" : item.id === "announcements" ? "announcements" : undefined} aria-label={item.label} className={section === item.id ? "mobile-active" : ""} key={item.id} onClick={() => setSection(item.id)}>{["⌂", "۞", "◷", "♙", "▤", "✓", "◉", "⚙"][index]}</button>)}</div>
+          {showCalendarPicker && <div className="modal-backdrop" onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowCalendarPicker(false);
+          }}>
+            <section className="student-form date-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-date-picker-title">
+              <h2 id="admin-date-picker-title">{t.chooseDate}</h2>
+              <label>{t.date}<input type="date" value={calendarInput} onChange={(event) => setCalendarInput(event.target.value)} /></label>
+              <div className="form-actions">
+                <button type="button" className="secondary-button" onClick={() => setShowCalendarPicker(false)}>{t.cancel}</button>
+                <button type="button" className="primary-button" disabled={!calendarInput} onClick={() => {
+                  const [year, month, day] = calendarInput.split("-").map(Number);
+                  setCalendarDate(new Date(year, month - 1, day, 12));
+                  setShowCalendarPicker(false);
+                }}>{t.selectDate}</button>
+              </div>
+            </section>
+          </div>}
+          {showMobileMore && <div className="mobile-more-backdrop" onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowMobileMore(false);
+          }}>
+            <nav className="mobile-more-menu" aria-label={t.more}>
+              {nav.filter((item) => item.id !== "overview" && item.id !== "quran" && item.id !== "lessons").map((item) => <button type="button" className={`nav-item ${section === item.id ? "active" : ""}`} key={item.id} onClick={() => {
+                setSection(item.id);
+                setShowMobileMore(false);
+              }}><span className="nav-icon">{navIcons[item.id]}</span>{item.label}</button>)}
+              <button type="button" className="logout-button" onClick={() => void logout()}>{t.logout}</button>
+            </nav>
+          </div>}
+          <div className="mobile-nav">
+            {nav.filter((item) => item.id === "overview" || item.id === "quran" || item.id === "lessons").map((item) => <button type="button" data-tour={item.id === "lessons" ? "lessons" : undefined} aria-label={item.label} className={section === item.id ? "mobile-active" : ""} key={item.id} onClick={() => setSection(item.id)}>{navIcons[item.id]}</button>)}
+            <button type="button" aria-label={t.more} aria-expanded={showMobileMore} className={showMobileMore ? "mobile-active" : ""} onClick={() => setShowMobileMore((value) => !value)}>⋯</button>
+          </div>
         </div>
       </section>
     </main>

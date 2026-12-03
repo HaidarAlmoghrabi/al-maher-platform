@@ -29,7 +29,7 @@ const DEFAULT_ALERTS: AlertPreferences = {
   voice: "haram",
   prayers: Object.fromEntries(PRAYERS.map((prayer) => [prayer, true])),
 };
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/+$/, "");
+const API_BASE = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
 const AUDIO_CACHE = "al-maher-quran-v1";
 
 function dayOfYear(date: Date) {
@@ -42,15 +42,17 @@ function formatTime(date: Date, locale: Locale) {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
+    numberingSystem: "latn",
     timeZone: "Asia/Damascus",
   }).format(date);
 }
 
 export function PublicPortal({ locale, dark, t, onLogin, onToggleLocale, onToggleTheme }: Props) {
-  const [section, setSection] = useState<"overview" | "quran" | "calendar" | "settings">("overview");
+  const [section, setSection] = useState<"overview" | "quran" | "settings">("overview");
   const [now, setNow] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState(() => new Date());
-  const [selectedMonth, setSelectedMonth] = useState(() => new Date());
+  const [showCalendarPicker, setShowCalendarPicker] = useState(false);
+  const [calendarInput, setCalendarInput] = useState("");
   const [surahNumber, setSurahNumber] = useState(1);
   const [surah, setSurah] = useState<QuranSurah | null>(null);
   const [search, setSearch] = useState("");
@@ -67,7 +69,9 @@ export function PublicPortal({ locale, dark, t, onLogin, onToggleLocale, onToggl
   const [downloaded, setDownloaded] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const tRef = useRef(t);
-  tRef.current = t;
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
   const isArabic = locale === "ar";
   const labels = useMemo<Record<PrayerKey, string>>(() => ({
     fajr: t.prayerFajr,
@@ -82,6 +86,7 @@ export function PublicPortal({ locale, dark, t, onLogin, onToggleLocale, onToggl
   const prayerToday = getPrayerDay(now);
   const nextPrayer = getNextPrayer(now, prayerToday);
   const selectedPrayers = getPrayerDay(selectedDate);
+  const selectedIsToday = selectedDate.toDateString() === now.toDateString();
   const remainingSeconds = nextPrayer ? Math.max(0, Math.floor((nextPrayer.time.getTime() - now.getTime()) / 1000)) : 0;
   const countdown = `${String(Math.floor(remainingSeconds / 3600)).padStart(2, "0")}:${String(Math.floor((remainingSeconds % 3600) / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
 
@@ -107,16 +112,18 @@ export function PublicPortal({ locale, dark, t, onLogin, onToggleLocale, onToggl
       console.error("Could not restore local public settings:", error);
       setMessage(t.error);
     }
-    void fetch(`${API_BASE}/public/wisdom/today`)
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Wisdom request failed (${response.status})`);
-        return response.json() as Promise<{ textAr?: string; textEn?: string } | null>;
-      })
-      .then((value) => {
-        const text = isArabic ? value?.textAr : value?.textEn;
-        if (text) setWisdom({ ar: value?.textAr ?? "", en: value?.textEn ?? "" });
-      })
-      .catch((error: unknown) => console.info("Using offline daily wisdom:", error));
+    if (API_BASE) {
+      void fetch(`${API_BASE}/public/wisdom/today`)
+        .then(async (response) => {
+          if (!response.ok) throw new Error(`Wisdom request failed (${response.status})`);
+          return response.json() as Promise<{ textAr?: string; textEn?: string } | null>;
+        })
+        .then((value) => {
+          const text = isArabic ? value?.textAr : value?.textEn;
+          if (text) setWisdom({ ar: value?.textAr ?? "", en: value?.textEn ?? "" });
+        })
+        .catch((error: unknown) => console.info("Using offline daily wisdom:", error));
+    }
     return () => window.clearInterval(timer);
   }, [isArabic, t.error]);
 
@@ -256,17 +263,23 @@ export function PublicPortal({ locale, dark, t, onLogin, onToggleLocale, onToggl
 
   const monthTitle = new Intl.DateTimeFormat(isArabic ? "ar-SY" : "en-US", {
     month: "long", year: "numeric", timeZone: "Asia/Damascus",
-  }).format(selectedMonth);
-  const weekdayNames = Array.from({ length: 7 }, (_, index) =>
-    new Intl.DateTimeFormat(isArabic ? "ar-SY" : "en-US", { weekday: "short" })
-      .format(new Date(2026, 0, 5 + index)));
-  const firstDay = new Date(selectedMonth.getFullYear(), selectedMonth.getMonth(), 1);
-  const calendarDays: (Date | null)[] = [
-    ...Array.from({ length: (firstDay.getDay() + 6) % 7 }, () => null),
-    ...Array.from({ length: new Date(selectedMonth.getFullYear(), selectedMonth.getMonth() + 1, 0).getDate() },
-      (_, index) => new Date(selectedMonth.getFullYear(), selectedMonth.getMonth(), index + 1, 12)),
-  ];
-  while (calendarDays.length % 7) calendarDays.push(null);
+  }).format(selectedDate);
+  const selectedDateLabel = new Intl.DateTimeFormat(isArabic ? "ar-SY" : "en-US", {
+    day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Damascus",
+  }).format(selectedDate);
+  const selectedHijriDate = new Intl.DateTimeFormat(isArabic ? "ar-SY-u-ca-islamic" : "en-US-u-ca-islamic", {
+    dateStyle: "full", timeZone: "Asia/Damascus",
+  }).format(selectedDate);
+
+  function moveSelectedDate(days: number) {
+    setSelectedDate((date) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days, 12));
+  }
+
+  function openCalendarPicker() {
+    const date = selectedDate;
+    setCalendarInput(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`);
+    setShowCalendarPicker(true);
+  }
 
   return (
     <main className={dark ? "shell dark public-shell" : "shell light public-shell"} dir={isArabic ? "rtl" : "ltr"}>
@@ -283,24 +296,32 @@ export function PublicPortal({ locale, dark, t, onLogin, onToggleLocale, onToggl
           <div><p className="eyebrow">{t.mosque}</p><h1>{t.publicWelcome}</h1><p>{t.publicDescription}</p></div>
         </div>
         <nav className="public-tabs" aria-label={t.mainNavigation}>
-          {(["overview", "quran", "calendar", "settings"] as const).map((item) => (
+          {(["overview", "quran", "settings"] as const).map((item) => (
             <button type="button" key={item} className={section === item ? "active" : ""} onClick={() => setSection(item)}>
-              {item === "overview" ? t.overview : item === "quran" ? t.quran : item === "calendar" ? t.fullCalendar : t.settings}
+              {item === "overview" ? t.overview : item === "quran" ? t.quran : t.settings}
             </button>
           ))}
         </nav>
         {message && <div className="notice" role="status">{message}<button type="button" onClick={() => setMessage("")}>×</button></div>}
         {section === "overview" && <>
           <section className="calendar-card">
-            <div className="calendar-top"><span className="location">◉ {t.location}</span><span className="hijri">{new Intl.DateTimeFormat(isArabic ? "ar-SY-u-ca-islamic" : "en-US-u-ca-islamic", { dateStyle: "full", timeZone: "Asia/Damascus" }).format(now)}</span></div>
+            <div className="calendar-top"><span className="location">◉ {t.location}</span><span className="hijri">{selectedHijriDate}</span></div>
+            <div className="date-picker-row">
+              <button type="button" className="date-step-button" aria-label={t.previousDay} onClick={() => moveSelectedDate(-1)}>‹</button>
+              <button type="button" className="selected-date-button" onClick={openCalendarPicker}>
+                <span>{new Intl.DateTimeFormat(isArabic ? "ar-SY" : "en-US", { weekday: "long", timeZone: "Asia/Damascus" }).format(selectedDate)}</span>
+                <strong>{selectedDateLabel}</strong>
+                <small>{t.chooseDate}</small>
+              </button>
+              <button type="button" className="date-step-button" aria-label={t.nextDay} onClick={() => moveSelectedDate(1)}>›</button>
+              {!selectedIsToday && <button type="button" className="today-button" onClick={() => setSelectedDate(new Date())}>{t.today}</button>}
+            </div>
             <div className="calendar-main">
-              <span className="ornament">{new Intl.DateTimeFormat(isArabic ? "ar-SY" : "en-US", { weekday: "long", timeZone: "Asia/Damascus" }).format(now)}</span>
-              <strong>{new Intl.DateTimeFormat(isArabic ? "ar-SY" : "en-US", { dateStyle: "full", timeZone: "Asia/Damascus" }).format(now)}</strong>
               <span className="next-prayer">{t.nextPrayer}: {nextPrayer && labels[nextPrayer.key]} <b>{countdown}</b></span>
             </div>
             <div className="prayer-strip">{(["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"] as PrayerKey[]).map((prayer) => (
-              <div className={`prayer ${nextPrayer?.key === prayer ? "next" : ""}`} key={prayer}>
-                <span>{labels[prayer]}</span><b>{formatTime(prayerToday[prayer], locale)}</b>
+              <div className={`prayer ${selectedIsToday && nextPrayer?.key === prayer ? "next" : ""}`} key={prayer}>
+                <span>{labels[prayer]}</span><b>{formatTime(selectedPrayers[prayer], locale)}</b>
               </div>
             ))}</div>
           </section>
@@ -310,29 +331,6 @@ export function PublicPortal({ locale, dark, t, onLogin, onToggleLocale, onToggl
               <button type="button" className="secondary-button" onClick={() => void copyWisdom()}>{t.copyWisdom}</button>
               <button type="button" className="secondary-button" onClick={() => void shareWisdom()}>{t.shareWisdom}</button>
             </div>
-          </section>
-        </>}
-        {section === "calendar" && <>
-          <div className="section-heading"><h2>{t.fullCalendar}</h2><div className="calendar-controls">
-            <button type="button" className="secondary-button" aria-label={t.previousMonth} onClick={() => setSelectedMonth((value) => new Date(value.getFullYear(), value.getMonth() - 1, 1))}>‹</button>
-            <strong>{monthTitle}</strong>
-            <button type="button" className="secondary-button" aria-label={t.nextMonth} onClick={() => setSelectedMonth((value) => new Date(value.getFullYear(), value.getMonth() + 1, 1))}>›</button>
-          </div></div>
-          <div className="month-calendar">{weekdayNames.map((day) => <strong className="calendar-weekday" key={day}>{day}</strong>)}
-            {calendarDays.map((day, index) => {
-              if (!day) return <div key={`empty-${index}`} className="month-day empty" />;
-              const prayer = getPrayerDay(day);
-              const hijri = new Intl.DateTimeFormat(isArabic ? "ar-SY-u-ca-islamic" : "en-US-u-ca-islamic", { day: "numeric", month: "short", timeZone: "Asia/Damascus" }).format(day);
-              return <button type="button" className={`month-day ${day.toDateString() === selectedDate.toDateString() ? "today" : ""}`} key={day.toISOString()} onClick={() => setSelectedDate(day)}>
-                <span className="month-day-number">{day.getDate()}</span><small>{hijri}</small><b>{formatTime(prayer.fajr, locale)}</b>
-              </button>;
-            })}
-          </div>
-          <section className="selected-prayers">
-            <h2>{t.calendarSelectedDay} · {new Intl.DateTimeFormat(isArabic ? "ar-SY" : "en-US", { dateStyle: "full" }).format(selectedDate)}</h2>
-            <div className="prayer-strip">{(["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"] as PrayerKey[]).map((prayer) => (
-              <div className="prayer" key={prayer}><span>{labels[prayer]}</span><b>{formatTime(selectedPrayers[prayer], locale)}</b></div>
-            ))}</div>
           </section>
         </>}
         {section === "quran" && <>
@@ -369,7 +367,7 @@ export function PublicPortal({ locale, dark, t, onLogin, onToggleLocale, onToggl
                 <button type="button" className="secondary-button" disabled={surahNumber >= 114} onClick={() => selectSurah(surahNumber + 1)}>‹</button>
               </div>
               {loadingSurah ? <div className="quran-loading">{t.loadingQuran}</div> : surah && <div className="quran-ayahs" style={{ fontSize: `${fontSize}px` }}>
-                <div className="surah-title">{isArabic ? `سورة ${surah.name}` : surah.englishName}</div>
+                <div className="surah-title">{isArabic ? `سورة ${QURAN_SURAHS[surahNumber - 1]?.arabicName ?? surah.name}` : surah.englishName}</div>
                 {surahNumber !== 9 && <div className="basmallah">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>}
                 {surah.ayahs.map((ayah) => <span id={`public-ayah-${ayah.numberInSurah}`} className="quran-ayah" key={ayah.number} onClick={() => localStorage.setItem("al-maher:quran:bookmark", JSON.stringify({ surah: surahNumber, ayah: ayah.numberInSurah }))}>{ayah.text} <b>{ayah.numberInSurah}</b></span>)}
               </div>}
@@ -405,6 +403,23 @@ export function PublicPortal({ locale, dark, t, onLogin, onToggleLocale, onToggl
           {PRAYERS.map((prayer) => <label className="setting-row" key={prayer}><span>{labels[prayer]}</span><input type="checkbox" checked={alerts.prayers[prayer] ?? true} onChange={(event) => persistAlerts({ ...alerts, prayers: { ...alerts.prayers, [prayer]: event.target.checked } })} /></label>)}
         </section>}
       </section>
+      {showCalendarPicker && <div className="modal-backdrop" onMouseDown={(event) => {
+        if (event.target === event.currentTarget) setShowCalendarPicker(false);
+      }}>
+        <section className="student-form date-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="date-picker-title">
+          <h2 id="date-picker-title">{t.chooseDate}</h2>
+          <p className="muted">{monthTitle}</p>
+          <label>{t.calendarSelectedDay}<input type="date" value={calendarInput} onChange={(event) => setCalendarInput(event.target.value)} /></label>
+          <div className="form-actions">
+            <button type="button" className="secondary-button" onClick={() => setShowCalendarPicker(false)}>{t.cancel}</button>
+            <button type="button" className="primary-button" disabled={!calendarInput} onClick={() => {
+              const [year, month, day] = calendarInput.split("-").map(Number);
+              setSelectedDate(new Date(year, month - 1, day, 12));
+              setShowCalendarPicker(false);
+            }}>{t.selectDate}</button>
+          </div>
+        </section>
+      </div>}
     </main>
   );
 }

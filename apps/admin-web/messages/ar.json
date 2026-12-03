@@ -38,7 +38,7 @@
   "selectCircle": "الحلقة",
   "attendanceInstruction": "حدد الطلاب الحاضرين؛ سيُسجّل الباقون غائبين.",
   "location": "دمشق، سوريا",
-  "nextPrayerInfo": "تُحسب مواقيت الصلاة محلياً في تطبيق الهاتف",
+  "nextPrayerInfo": "تُحسب مواقيت الصلاة محلياً لدمشق دون الحاجة إلى اتصال بالإنترنت",
   "friday": "الجمعة",
   "hijriSuffix": "هـ",
   "hijriCalendar": "ar-SY-u-ca-islamic",
@@ -219,4 +219,10 @@
   ,"alertAudioSampleNotice": "الملفات الصوتية الحالية عينات مؤقتة وليست تسجيلات أذان أصلية؛ استبدلها بتسجيلات مرخصة قبل النشر."
   ,"playLesson": "تشغيل الدرس"
   ,"closePlayer": "إغلاق المشغل"
+  ,"previousDay": "اليوم السابق"
+  ,"nextDay": "اليوم التالي"
+  ,"today": "اليوم"
+  ,"chooseDate": "اختيار تاريخ"
+  ,"selectDate": "اعتماد التاريخ"
+  ,"more": "المزيد"
 }

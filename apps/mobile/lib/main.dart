@@ -154,7 +154,14 @@ class _AlMaherAppState extends ConsumerState<AlMaherApp> {
       darkTheme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: darkBackground,
-        colorScheme: ColorScheme.fromSeed(seedColor: gold, brightness: Brightness.dark, surface: darkSurface),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: gold,
+          brightness: Brightness.dark,
+          surface: darkSurface,
+          primary: gold,
+          secondary: goldHighlight,
+          onPrimary: darkBackground,
+        ),
         useMaterial3: true,
       ),
       home: authLoading

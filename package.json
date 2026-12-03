@@ -1,6 +1,9 @@
 {
   "name": "al-maher-bil-quran",
   "private": true,
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+  },
   "workspaces": [
     "apps/api",
     "apps/admin-web"
@@ -16,5 +19,9 @@
     "type-check": "npm run type-check -w @al-maher/api && npm run type-check -w @al-maher/admin-web",
     "lint": "npm run lint -w @al-maher/api && npm run lint -w @al-maher/admin-web",
     "test": "npm run test -w @al-maher/api && npm run test -w @al-maher/admin-web"
+  },
+  "overrides": {
+    "deepmerge-ts": "8.0.2",
+    "effect": "3.22.6"
   }
 }

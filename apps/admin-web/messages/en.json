@@ -38,7 +38,7 @@
   "selectCircle": "Circle",
   "attendanceInstruction": "Select students present; the rest will be marked absent.",
   "location": "Damascus, Syria",
-  "nextPrayerInfo": "Prayer times are calculated locally in the mobile app",
+  "nextPrayerInfo": "Prayer times for Damascus are calculated locally without an internet connection",
   "friday": "Friday",
   "hijriSuffix": "AH",
   "hijriCalendar": "en-u-ca-islamic",
@@ -219,4 +219,10 @@
   ,"alertAudioSampleNotice": "The bundled audio files are temporary samples, not authentic adhan recordings. Replace them with licensed recordings before release."
   ,"playLesson": "Play lesson"
   ,"closePlayer": "Close player"
+  ,"previousDay": "Previous day"
+  ,"nextDay": "Next day"
+  ,"today": "Today"
+  ,"chooseDate": "Choose a date"
+  ,"selectDate": "Use this date"
+  ,"more": "More"
 }

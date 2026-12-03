@@ -887,8 +887,6 @@ async function sendThursdayReminders(): Promise<number> {
     console.warn("Thursday reminder skipped: FCM_SERVICE_ACCOUNT_JSON is not configured.");
     return 0;
   }
-  const admin = await import("firebase-admin");
-  if (!admin.apps.length) admin.initializeApp({ credential: admin.credential.cert(JSON.parse(serviceAccount)) });
   const tokens = await prisma.deviceToken.findMany({
     where: { user: { role: UserRole.STUDENT, isActive: true } },
     select: { token: true },
@@ -900,21 +898,28 @@ async function sendThursdayReminders(): Promise<number> {
     data: { type: "THURSDAY_REMINDER" },
   });
 }
+async function getFirebaseMessaging() {
+  const serviceAccount = config.FCM_SERVICE_ACCOUNT_JSON;
+  if (!serviceAccount) throw new Error("FCM_SERVICE_ACCOUNT_JSON is not configured");
+  const [app, messaging] = await Promise.all([
+    import("firebase-admin/app"),
+    import("firebase-admin/messaging"),
+  ]);
+  if (!app.getApps().length) {
+    app.initializeApp({ credential: app.cert(JSON.parse(serviceAccount)) });
+  }
+  return messaging.getMessaging();
+}
 async function sendPush(
   tokens: string[],
   notification: { title: string; body: string; data: Record<string, string> },
 ): Promise<number> {
-  const admin = await import("firebase-admin");
-  if (!admin.apps.length) {
-    const serviceAccount = config.FCM_SERVICE_ACCOUNT_JSON;
-    if (!serviceAccount) throw new Error("FCM_SERVICE_ACCOUNT_JSON is not configured");
-    admin.initializeApp({ credential: admin.credential.cert(JSON.parse(serviceAccount)) });
-  }
+  const messaging = await getFirebaseMessaging();
   let successCount = 0;
   const invalidTokens: string[] = [];
   for (let offset = 0; offset < tokens.length; offset += 500) {
     const batch = tokens.slice(offset, offset + 500);
-    const result = await admin.messaging().sendEachForMulticast({ tokens: batch, notification, data: notification.data });
+    const result = await messaging.sendEachForMulticast({ tokens: batch, notification, data: notification.data });
     successCount += result.successCount;
     result.responses.forEach((response, index) => {
       if (!response.success && ["messaging/invalid-registration-token", "messaging/registration-token-not-registered"].includes(response.error?.code ?? "")) {
