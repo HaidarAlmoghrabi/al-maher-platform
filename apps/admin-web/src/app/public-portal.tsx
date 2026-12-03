@@ -5,6 +5,7 @@ import Image from "next/image";
 import { fetchSurah, QURAN_SURAHS, type QuranSurah } from "./lib/quran";
 import { getNextPrayer, getPrayerDay, type PrayerKey } from "./lib/prayer";
 import { QURAN_RECITERS, quranAudioUrl } from "./lib/quran-audio";
+import { QuranToolsSheet } from "./quran-tools-sheet";
 import { OFFLINE_WISDOM } from "./lib/wisdom-fallback";
 import type { ThemeMode } from "./lib/use-theme-mode";
 
@@ -60,7 +61,7 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
   const [calendarInput, setCalendarInput] = useState("");
   const [surahNumber, setSurahNumber] = useState(1);
   const [surah, setSurah] = useState<QuranSurah | null>(null);
-  const [search, setSearch] = useState("");
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [fontSize, setFontSize] = useState(30);
   const [reciterId, setReciterId] = useState("afs");
   const [wisdom, setWisdom] = useState(() => OFFLINE_WISDOM[(dayOfYear(new Date()) - 1) % OFFLINE_WISDOM.length]);
@@ -339,24 +340,12 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
           </section>
         </>}
         {section === "quran" && <>
-          <div className="section-heading quran-heading"><div><h2>{t.quran}</h2><p className="muted">{t.quranSubtitle}</p></div>
-            <div className="font-controls"><button type="button" className="secondary-button" onClick={() => setFontSize((value) => Math.max(22, value - 2))}>A−</button><button type="button" className="secondary-button" onClick={() => setFontSize((value) => Math.min(42, value + 2))}>A+</button></div>
-          </div>
-          <div className="reciter-controls"><label>{t.quranReciter}
-            <select value={reciterId} onChange={(event) => setReciterId(event.target.value)}>{QURAN_RECITERS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-          </label>
-            <button type="button" className="secondary-button" onClick={() => void downloadSurah()}>{downloaded ? `✓ ${t.downloaded}` : t.downloadSurah}</button>
-          </div>
-          <div className="quran-layout">
-            <aside className="surah-index"><input className="surah-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t.searchSurah} />
-              <div className="surah-list">{QURAN_SURAHS.filter((item) => `${item.number} ${item.arabicName} ${item.englishName}`.toLowerCase().includes(search.toLowerCase())).map((item) => (
-                <button type="button" className={`surah-item ${surahNumber === item.number ? "active" : ""}`} key={item.number} onClick={() => selectSurah(item.number)}>
-                  <span className="surah-number">{item.number}</span><span><strong>{item.arabicName}</strong><small>{item.englishName} · {item.ayahCount} {t.ayahs}</small></span><small>{item.revelationType === "Meccan" ? t.meccan : t.medinan}</small>
-                </button>
-              ))}</div>
-            </aside>
+          <div className="section-heading quran-heading"><div><h2>{t.quran}</h2><p className="muted">{t.quranSubtitle}</p></div></div>
+            <div className="quran-layout">
+            
             <article className="quran-reader">
               <div className="reader-toolbar"><button type="button" className="secondary-button" disabled={surahNumber <= 1} onClick={() => selectSurah(surahNumber - 1)}>›</button>
+                  <button type="button" className="tools-chip" onClick={() => setToolsOpen(true)} aria-haspopup="dialog"><span>{isArabic ? QURAN_SURAHS[surahNumber - 1]?.arabicName : QURAN_SURAHS[surahNumber - 1]?.englishName}</span><small>{reciter.name}</small><i aria-hidden="true">⚙</i></button>
                 <button type="button" className="resume-button" onClick={() => {
                   try {
                     const saved = localStorage.getItem("al-maher:quran:bookmark");
@@ -378,7 +367,8 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
               </div>}
             </article>
           </div>
-          <audio ref={audioRef} preload="metadata" onEnded={() => setPlaying(false)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+          <QuranToolsSheet open={toolsOpen} onClose={() => setToolsOpen(false)} isArabic={isArabic} surahNumber={surahNumber} onSurah={selectSurah} reciterId={reciterId} onReciter={setReciterId} fontSize={fontSize} onFontSize={setFontSize} downloaded={downloaded} onDownload={() => void downloadSurah()} />
+            <audio ref={audioRef} preload="metadata" onEnded={() => setPlaying(false)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
           <button type="button" className={`audio-fab ${playing ? "playing" : ""}`} aria-label={playing ? t.pause : t.play} title={playing ? t.pause : t.play} onClick={() => playing ? audioRef.current?.pause() : void playSurah()}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={playing ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M8 5v14l11-7z"} /></svg>
           </button>

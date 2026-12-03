@@ -10,6 +10,7 @@ import englishMessages from "../../messages/en.json";
 import { fetchSurah, QURAN_SURAHS, QuranSurah } from "./lib/quran";
 import { getNextPrayer, getPrayerDay, PrayerKey } from "./lib/prayer";
 import { QURAN_RECITERS, quranAudioUrl } from "./lib/quran-audio";
+import { QuranToolsSheet } from "./quran-tools-sheet";
 import { PublicPortal } from "./public-portal";
 import { OFFLINE_WISDOM } from "./lib/wisdom-fallback";
 import { useThemeMode } from "./lib/use-theme-mode";
@@ -137,7 +138,7 @@ export default function Home() {
   const [calendarDate, setCalendarDate] = useState(() => new Date());
   const [showCalendarPicker, setShowCalendarPicker] = useState(false);
   const [calendarInput, setCalendarInput] = useState("");
-  const [quranSearch, setQuranSearch] = useState("");
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [selectedSurah, setSelectedSurah] = useState(1);
   const [quranFontSize, setQuranFontSize] = useState(30);
   const [quranSurah, setQuranSurah] = useState<QuranSurah | null>(null);
@@ -1110,31 +1111,13 @@ export default function Home() {
           </div>
           </>}
           {section === "quran" && <section className="quran-section section-enter">
-            <div className="section-heading quran-heading">
-              <div><h2>{t.quran}</h2><p className="muted">{t.quranSubtitle}</p></div>
-              <div className="font-controls">
-                <button type="button" className="secondary-button" onClick={() => setQuranFontSize((value) => Math.max(22, value - 2))}>A−</button>
-                <button type="button" className="secondary-button" onClick={() => setQuranFontSize((value) => Math.min(42, value + 2))}>A+</button>
-              </div>
-            </div>
-            <div className="reciter-controls">
-              <label>{t.quranReciter}<select value={quranReciterId} onChange={(event) => setQuranReciterId(event.target.value)}>{QURAN_RECITERS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-              <button type="button" className="secondary-button" onClick={() => void downloadQuranAudio()}>{quranAudioDownloaded ? `✓ ${t.downloaded}` : t.downloadSurah}</button>
-            </div>
+            <div className="section-heading quran-heading"><div><h2>{t.quran}</h2><p className="muted">{t.quranSubtitle}</p></div></div>
             <div className="quran-layout">
-              <aside className="surah-index">
-                <input className="surah-search" value={quranSearch} onChange={(event) => setQuranSearch(event.target.value)} placeholder={t.searchSurah} />
-                <div className="surah-list">
-                  {QURAN_SURAHS.filter((surah) => `${surah.number} ${surah.arabicName} ${surah.englishName}`.toLowerCase().includes(quranSearch.toLowerCase())).map((surah) => <button type="button" className={`surah-item ${selectedSurah === surah.number ? "active" : ""}`} key={surah.number} onClick={() => setSelectedSurah(surah.number)}>
-                    <span className="surah-number">{surah.number}</span>
-                    <span><strong>{surah.arabicName}</strong><small>{surah.englishName} · {surah.ayahCount} {t.ayahs}</small></span>
-                    <small>{surah.revelationType === "Meccan" ? t.meccan : t.medinan}</small>
-                  </button>)}
-                </div>
-              </aside>
+              
               <article className="quran-reader">
                 <div className="reader-toolbar">
                   <button type="button" className="secondary-button" disabled={selectedSurah <= 1} onClick={() => setSelectedSurah((number) => number - 1)}>›</button>
+                  <button type="button" className="tools-chip" onClick={() => setToolsOpen(true)} aria-haspopup="dialog"><span>{locale === "ar" ? QURAN_SURAHS[selectedSurah - 1]?.arabicName : QURAN_SURAHS[selectedSurah - 1]?.englishName}</span><small>{quranReciter.name}</small><i aria-hidden="true">⚙</i></button>
                   <button type="button" className="resume-button" onClick={() => {
                     const saved = localStorage.getItem("al-maher:quran:bookmark");
                     if (saved) {
@@ -1153,6 +1136,7 @@ export default function Home() {
                 </div>}
               </article>
             </div>
+            <QuranToolsSheet open={toolsOpen} onClose={() => setToolsOpen(false)} isArabic={locale === "ar"} surahNumber={selectedSurah} onSurah={setSelectedSurah} reciterId={quranReciterId} onReciter={setQuranReciterId} fontSize={quranFontSize} onFontSize={setQuranFontSize} downloaded={quranAudioDownloaded} onDownload={() => void downloadQuranAudio()} />
             <audio
               ref={quranAudioRef}
               src={quranAudioSource}
