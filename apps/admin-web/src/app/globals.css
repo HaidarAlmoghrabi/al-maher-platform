@@ -422,3 +422,37 @@ body { color:#14281D; }
 .public-footer strong,.public-footer small { display:block; } .public-footer strong { color:#0B4A39; font-size:14px; } .public-footer small { color:var(--muted); font-size:12px; margin-top:3px; }
 .public-shell .welcome { margin-bottom:8px; }
 @media(max-width:650px) { .public-footer { padding-bottom:calc(104px + env(safe-area-inset-bottom)); } .home-shortcuts { gap:9px; } .home-shortcuts button { padding:13px; } }
+
+/* =====  Palette "Emerald Mist": sage background, deep emerald text/actions, gold ornaments  ===== */
+html,html:has(.shell,.download-shell) { background:#EEF3EE; }
+.shell.light,.download-shell.light { --surface:#FBFDFB; --surface2:#E7EFE9; --border:rgba(15,107,85,.16); --muted:#587066; --gold:#0F6B55; --gold-soft:#B98A2E; --green:#0F8A62; --orn:#B98A2E; color:#16302A; }
+.shell.light { background-color:#EEF3EE; background-image:radial-gradient(ellipse at 50% -8%,rgba(15,107,85,.13),transparent 52%),radial-gradient(ellipse at 100% 100%,rgba(185,138,46,.07),transparent 45%); }
+.download-shell.light { background:#EEF3EE; }
+.shell.light h1,.shell.light .welcome h1,.public-footer strong,.home-shortcuts strong { color:#0B4D3D; }
+.shell.light .sidebar,.shell.light .topbar,.shell.light .public-header { background:rgba(251,253,251,.92); backdrop-filter:blur(10px); }
+.shell.light .login-card,.shell.light .student-form,.shell.light .stat-card,.shell.light .action-card,.shell.light .data-row,.shell.light .quran-layout,.shell.light .profile-chip,.shell.light .wisdom-card,.shell.light .prayer-settings-card,.shell.light .selected-prayers,.shell.light .home-shortcuts button { box-shadow:0 10px 30px rgba(15,70,55,.07); }
+.shell.light .primary-button,.download-shell.light .primary-button { color:#fff; background:linear-gradient(135deg,#0F6B55,#15856A); border-color:#0C5A47; box-shadow:0 8px 20px rgba(15,107,85,.24); }
+.shell.light .secondary-button { color:#0F6B55; border-color:rgba(15,107,85,.32); }
+.shell.light .public-tabs button.active,.shell.light .sheet-tabs button.active,.shell.light .login-tabs button.active { color:#fff; background:linear-gradient(135deg,#0F6B55,#15856A); box-shadow:0 6px 16px rgba(15,107,85,.25); }
+.shell.light .nav-item.active,.shell.light .surah-item.active,.shell.light .sheet-surah.active,.shell.light .sheet-reciter.active { background:rgba(15,107,85,.09); border-color:rgba(15,107,85,.4); }
+.shell.light .calendar-card { border-color:var(--orn); background:radial-gradient(circle at 50% -12%,rgba(15,107,85,.17),transparent 58%),repeating-linear-gradient(60deg,transparent 0 22px,rgba(15,107,85,.05) 22px 23px),repeating-linear-gradient(-60deg,transparent 0 22px,rgba(15,107,85,.05) 22px 23px),#FBFDFB; box-shadow:0 18px 44px rgba(15,70,55,.12); }
+.shell.light .calendar-top .hijri { color:#8A6410; border-color:var(--orn); }
+.shell.light .calendar-main { border-color:var(--orn); background:linear-gradient(180deg,rgba(15,107,85,.10),rgba(15,107,85,.02)); box-shadow:inset 0 0 26px rgba(15,107,85,.09); }
+.shell.light .next-prayer b { color:#0B4D3D; text-shadow:none; }
+.shell.light .prayer { background:#fff; border-color:rgba(15,107,85,.14); }
+.shell.light .prayer.next { background:linear-gradient(160deg,rgba(15,107,85,.16),rgba(15,107,85,.05)); border-color:rgba(15,107,85,.5); box-shadow:0 8px 20px rgba(15,107,85,.2); }
+.shell.light .prayer.next b,.shell.light .prayer.next span { color:#0B4D3D; }
+.shell.light .date-step-button,.shell.light .today-button { border-color:rgba(15,107,85,.3); background:#fff; }
+.shell.light .surah-banner { border-color:var(--orn); background:repeating-linear-gradient(45deg,transparent 0 9px,rgba(185,138,46,.1) 9px 10px),repeating-linear-gradient(-45deg,transparent 0 9px,rgba(185,138,46,.1) 9px 10px),#F7F4E9; box-shadow:inset 0 0 0 4px #FBFDFB,inset 0 0 0 5px rgba(185,138,46,.5); }
+.shell.light .surah-banner h3 { color:#0B4D3D; }
+.shell.light .banner-badge { border-color:var(--orn); background:#FBFDFB; color:#0F6B55; }
+.shell.light .ayah-end { border-color:var(--orn); color:#8A6410; box-shadow:0 0 0 .14em #FBFDFB,0 0 0 .2em rgba(185,138,46,.55); }
+.shell.light .mushaf-view .basmallah { color:#A97C20; }
+.shell.light .mushaf { color:#10281F; }
+.shell.light .mushaf-ayah:hover { color:#0F6B55; }
+.shell.light .mushaf-ayah.selected { background:rgba(185,138,46,.24); color:#10281F; }
+.shell.light .tools-chip { border-color:rgba(15,107,85,.35); background:#fff; } .shell.light .tools-chip span { color:#0B4D3D; } .shell.light .tools-chip i { background:rgba(15,107,85,.1); color:#0F6B55; }
+.shell.light .surah-number { border-color:var(--orn); color:#8A6410; }
+.shell.light .home-shortcuts span { color:var(--orn); }
+.shell.light .public-footer { border-top-color:rgba(185,138,46,.35); }
+.shell.light .sheet { box-shadow:0 -18px 60px rgba(10,50,40,.22); }
