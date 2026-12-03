@@ -12,6 +12,8 @@ import { getNextPrayer, getPrayerDay, PrayerKey } from "./lib/prayer";
 import { formatAudioDuration, QURAN_RECITERS, quranAudioUrl } from "./lib/quran-audio";
 import { PublicPortal } from "./public-portal";
 import { OFFLINE_WISDOM } from "./lib/wisdom-fallback";
+import { useThemeMode } from "./lib/use-theme-mode";
+import type { InstallPrompt } from "./lib/install-prompt";
 
 type Locale = "ar" | "en";
 type SessionUser = {
@@ -66,17 +68,6 @@ type AttendanceEntry = { id: string; status: string; sessionDate: string; studen
 type Announcement = { id: string; titleAr: string; titleEn: string; bodyAr: string; bodyEn: string };
 type Page<T> = { items: T[]; total: number };
 type Section = "overview" | "quran" | "students" | "lessons" | "attendance" | "announcements" | "organization";
-type InstallPrompt = Event & {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-};
-type StandaloneNavigator = Navigator & { standalone?: boolean };
-declare global {
-  interface Window {
-    __deferredPrompt?: InstallPrompt;
-  }
-}
-
 const translations = {
   ar: arabicMessages,
   en: englishMessages,
@@ -108,8 +99,9 @@ function visibleTourTarget(name: string): Element {
 }
 
 export default function Home() {
+  const [hasHydrated, setHasHydrated] = useState(false);
   const [locale, setLocale] = useState<Locale>("ar");
-  const [dark, setDark] = useState(true);
+  const { themeMode, dark, setThemeMode, cycleThemeMode } = useThemeMode();
   const [token, setToken] = useState("");
   const [user, setUser] = useState<SessionUser | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
@@ -136,8 +128,6 @@ export default function Home() {
   const [qrUrl, setQrUrl] = useState("/download");
   const [loginMode, setLoginMode] = useState<"student" | "staff">("student");
   const [slowConnection, setSlowConnection] = useState(false);
-  const [standaloneMode, setStandaloneMode] = useState<boolean | null>(null);
-  const [continueInBrowser, setContinueInBrowser] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
@@ -176,6 +166,8 @@ export default function Home() {
   const audioChunksRef = useRef<Blob[]>([]);
   const recordingStartedAtRef = useRef(0);
   const t = useMemo(() => translations[locale], [locale]);
+  const themeTitle = themeMode === "dark" ? t.themeDark : themeMode === "light" ? t.themeLight : t.themeSystem;
+  const themeIcon = themeMode === "dark" ? "☼" : themeMode === "light" ? "☾" : "◐";
   const quranReciter = QURAN_RECITERS.find((item) => item.id === quranReciterId) ?? QURAN_RECITERS[0];
   const quranAudioSource = quranAudioUrl(quranReciter, selectedSurah);
 
@@ -302,9 +294,10 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    const standalone = window.matchMedia("(display-mode: standalone)").matches
-      || (navigator as StandaloneNavigator).standalone === true;
-    setStandaloneMode(standalone);
+    setHasHydrated(true);
+  }, []);
+
+  useEffect(() => {
     const onBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
       const prompt = event as InstallPrompt;
@@ -899,10 +892,15 @@ export default function Home() {
 
   async function installPwa() {
     if (!installPrompt) return;
-    await installPrompt.prompt();
-    await installPrompt.userChoice;
-    window.__deferredPrompt = undefined;
-    setInstallPrompt(null);
+    try {
+      await installPrompt.prompt();
+      await installPrompt.userChoice;
+      window.__deferredPrompt = undefined;
+      setInstallPrompt(null);
+    } catch (error) {
+      console.error("Could not open the PWA installation prompt:", error);
+      setNotice(t.installError);
+    }
   }
 
   async function copyDailyWisdom() {
@@ -952,49 +950,23 @@ export default function Home() {
   const countdown = `${Math.floor(countdownSeconds / 3600).toString().padStart(2, "0")}:${Math.floor((countdownSeconds % 3600) / 60).toString().padStart(2, "0")}:${(countdownSeconds % 60).toString().padStart(2, "0")}`;
   const currentWisdom = OFFLINE_WISDOM[(getDayOfYear(now) - 1) % OFFLINE_WISDOM.length];
 
+  if (!hasHydrated) {
+    return <main className="shell dark auth-shell"><div className="splash-loader"><Image src="/logo.png" width={112} height={112} alt="" priority /></div></main>;
+  }
+
   if (!user) {
-    if (standaloneMode === null) {
-      return <main className="shell dark auth-shell"><div className="splash-loader"><Image src="/logo.png" width={112} height={112} alt="" /></div></main>;
-    }
-    if (!standaloneMode && !continueInBrowser) {
-      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
-        || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-      return (
-        <main className={dark ? "shell dark install-shell" : "shell light install-shell"} dir={locale === "ar" ? "rtl" : "ltr"}>
-          <article className="install-card">
-            <div className="install-orbit"><Image src="/logo.png" width={112} height={112} alt="" className="install-logo" priority /></div>
-            <p className="install-eyebrow">{t.mosque}</p>
-            <h1>{t.downloadPageTitle}</h1>
-            <p className="install-description">{t.installWelcomeDescription}</p>
-            {isIOS ? (
-              <div className="ios-install-guide">
-                <strong>{t.installIos}</strong><p>{t.iosStepOne}</p><p>{t.iosStepTwo}</p><p>{t.iosStepThree}</p>
-              </div>
-            ) : (
-              <>
-                <button className="primary-button install-button" onClick={() => void installPwa()} disabled={!installPrompt}>
-                  {installPrompt ? t.installPwa : t.installHint}
-                </button>
-                {installPrompt && <p className="install-support">{t.installPwaHint}</p>}
-              </>
-            )}
-            <button type="button" className="continue-browser" onClick={() => setContinueInBrowser(true)}>{t.continueInBrowser}</button>
-            <div className="auth-controls">
-              <button type="button" className="language-button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? t.englishShort : t.arabicShort}</button>
-              <button type="button" className="icon-button" onClick={() => setDark(!dark)}>{dark ? "☼" : "☾"}</button>
-            </div>
-          </article>
-        </main>
-      );
-    }
     if (!showLogin) {
       return <PublicPortal
         locale={locale}
         dark={dark}
+        themeMode={themeMode}
+        installPromptAvailable={Boolean(installPrompt)}
         t={t}
         onLogin={() => setShowLogin(true)}
         onToggleLocale={() => setLocale((value) => value === "ar" ? "en" : "ar")}
-        onToggleTheme={() => setDark((value) => !value)}
+        onToggleTheme={cycleThemeMode}
+        onThemeModeChange={setThemeMode}
+        onInstallPwa={() => void installPwa()}
       />;
     }
     return (
@@ -1020,7 +992,7 @@ export default function Home() {
           <button className="primary-button" disabled={busy}>{busy ? t.loading : t.signIn}</button>
           <div className="auth-controls">
             <button type="button" className="language-button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? t.englishShort : t.arabicShort}</button>
-            <button type="button" className="icon-button" onClick={() => setDark(!dark)}>{dark ? "☼" : "☾"}</button>
+            <button type="button" className="icon-button" aria-label={themeTitle} title={themeTitle} onClick={cycleThemeMode}>{themeIcon}</button>
           </div>
         </form>
       </main>
@@ -1066,7 +1038,7 @@ export default function Home() {
         <header className="topbar">
           <div className="breadcrumbs">{t.subtitle} <span>·</span> {activeSectionLabel}</div>
           <div className="toolbar">
-            <button className="icon-button" aria-label={t.toggleTheme} onClick={() => setDark(!dark)}>{dark ? "☼" : "☾"}</button>
+            <button className="icon-button" aria-label={themeTitle} title={themeTitle} onClick={cycleThemeMode}>{themeIcon}</button>
             <button className="language-button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? t.englishShort : t.arabicShort}</button>
             <button type="button" className="icon-button" aria-label={t.replayTour} title={t.replayTour} onClick={startTour}>ⓘ</button>
             <div className="avatar">{user.fullName.slice(0, 1)}</div>

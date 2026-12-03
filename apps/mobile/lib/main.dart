@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:intl/intl.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -27,6 +28,7 @@ import 'features/practice/presentation/submission_review_screen.dart';
 
 void main() => runApp(const ProviderScope(child: AlMaherApp()));
 const _prayerPermissions = MethodChannel('al_maher/prayer_permissions');
+const _themeStorage = FlutterSecureStorage();
 
 class AlMaherApp extends ConsumerStatefulWidget {
   const AlMaherApp({super.key});
@@ -41,8 +43,26 @@ class _AlMaherAppState extends ConsumerState<AlMaherApp> {
   @override
   void initState() {
     super.initState();
+    unawaited(_restoreThemeMode());
     Future<void>.microtask(_restoreSession);
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_checkAppVersion()));
+  }
+
+  Future<void> _restoreThemeMode() async {
+    try {
+      final saved = await _themeStorage.read(key: 'al_maher_theme_mode');
+      final mode = switch (saved) {
+        'dark' => ThemeMode.dark,
+        'light' => ThemeMode.light,
+        'system' => ThemeMode.system,
+        _ => null,
+      };
+      if (mounted && mode != null) {
+        ref.read(themeModeProvider.notifier).state = mode;
+      }
+    } catch (error) {
+      debugPrint('Theme preference restore failed: $error');
+    }
   }
 
   int _compareVersions(String current, String latest) {
@@ -232,6 +252,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     _rescheduleTimer = Timer.periodic(const Duration(hours: 6), (_) {
       unawaited(_reschedulePrayerAlerts());
     });
+  }
+
+  void _cycleThemeMode() {
+    final mode = ref.read(themeModeProvider);
+    final next = switch (mode) {
+      ThemeMode.dark => ThemeMode.light,
+      ThemeMode.light => ThemeMode.system,
+      ThemeMode.system => ThemeMode.dark,
+    };
+    ref.read(themeModeProvider.notifier).state = next;
+    unawaited(_persistThemeMode(next));
+  }
+
+  Future<void> _persistThemeMode(ThemeMode mode) async {
+    try {
+      await _themeStorage.write(key: 'al_maher_theme_mode', value: mode.name);
+    } catch (error) {
+      debugPrint('Theme preference save failed: $error');
+    }
   }
 
   @override
@@ -599,6 +638,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
     final locale = ref.watch(localeProvider);
+    final themeMode = ref.watch(themeModeProvider);
     final isArabic = locale.languageCode == 'ar';
     final isGuest = ref.watch(guestModeProvider);
     final times = _prayerTimes;
@@ -690,10 +730,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
               icon: const Icon(Icons.notifications_active_outlined),
             ),
             IconButton(
-              tooltip: isArabic ? 'المظهر' : 'Theme',
-              onPressed: () => ref.read(themeModeProvider.notifier).state =
-                  ref.read(themeModeProvider) == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark,
-              icon: const Icon(Icons.brightness_6_outlined),
+              tooltip: themeMode == ThemeMode.dark
+                  ? strings.themeDark
+                  : themeMode == ThemeMode.light
+                      ? strings.themeLight
+                      : strings.themeSystem,
+              onPressed: _cycleThemeMode,
+              icon: Icon(themeMode == ThemeMode.dark
+                  ? Icons.light_mode_outlined
+                  : themeMode == ThemeMode.light
+                      ? Icons.dark_mode_outlined
+                      : Icons.brightness_auto_outlined),
             ),
             IconButton(
               tooltip: strings.replayTour,

@@ -122,6 +122,14 @@
   "tourAnnouncementsDescription": "Keep up with circle announcements and the daily wisdom in the app.",
   "downloadPageTitle": "Al-Maher bil-Quran",
   "downloadPageSubtitle": "Al-Iman Mosque · Al-Mazra'a",
+  "downloadApp": "Get the app",
+  "downloadQrHint": "Scan from any device to open the right download or install option automatically.",
+  "copyDownloadLink": "Copy download link",
+  "shareDownloadLink": "Share download link",
+  "downloadLinkCopied": "Download link copied.",
+  "downloadLinkCopyFailed": "Could not copy the link. Copy it manually from the card.",
+  "shareError": "Could not share the download link.",
+  "installError": "Could not open the installation prompt. Try your browser menu.",
   "downloadForAndroid": "Android app",
   "downloadApk": "Download APK",
   "apkNotConfigured": "The APK link is not configured yet. You can install the web app now.",
@@ -215,6 +223,10 @@
   ,"audioProgress": "Playback position"
   ,"volume": "Volume"
   ,"toggleTheme": "Toggle theme"
+  ,"themeMode": "Appearance"
+  ,"themeDark": "Dark"
+  ,"themeLight": "Light"
+  ,"themeSystem": "Use device setting"
   ,"close": "Close"
   ,"alertAudioSampleNotice": "The bundled audio files are temporary samples, not authentic adhan recordings. Replace them with licensed recordings before release."
   ,"playLesson": "Play lesson"

@@ -1,6 +1,9 @@
 {
   "@@locale": "ar",
   "appTitle": "الماهر بالقرآن",
+  "themeDark": "المظهر الليلي",
+  "themeLight": "المظهر النهاري",
+  "themeSystem": "اتباع مظهر الجهاز",
   "mosqueName": "جامع الإيمان · المزرعة",
   "greeting": "السلام عليكم ورحمة الله",
   "prayerTimes": "مواقيت الصلاة",

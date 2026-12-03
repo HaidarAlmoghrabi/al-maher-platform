@@ -1,6 +1,9 @@
 {
   "@@locale": "en",
   "appTitle": "Al-Maher bil-Quran",
+  "themeDark": "Dark appearance",
+  "themeLight": "Light appearance",
+  "themeSystem": "Use device appearance",
   "mosqueName": "Al-Iman Mosque · Al-Mazra'a",
   "greeting": "Assalamu alaikum",
   "prayerTimes": "Prayer times",

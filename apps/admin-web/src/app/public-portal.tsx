@@ -6,15 +6,20 @@ import { fetchSurah, QURAN_SURAHS, type QuranSurah } from "./lib/quran";
 import { getNextPrayer, getPrayerDay, type PrayerKey } from "./lib/prayer";
 import { formatAudioDuration, QURAN_RECITERS, quranAudioUrl } from "./lib/quran-audio";
 import { OFFLINE_WISDOM } from "./lib/wisdom-fallback";
+import type { ThemeMode } from "./lib/use-theme-mode";
 
 type Locale = "ar" | "en";
 type Props = {
   locale: Locale;
   dark: boolean;
+  themeMode: ThemeMode;
+  installPromptAvailable: boolean;
   t: Record<string, string>;
   onLogin: () => void;
   onToggleLocale: () => void;
   onToggleTheme: () => void;
+  onThemeModeChange: (mode: ThemeMode) => void;
+  onInstallPwa: () => void;
 };
 type AlertPreferences = {
   enabled: boolean;
@@ -47,7 +52,7 @@ function formatTime(date: Date, locale: Locale) {
   }).format(date);
 }
 
-export function PublicPortal({ locale, dark, t, onLogin, onToggleLocale, onToggleTheme }: Props) {
+export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, t, onLogin, onToggleLocale, onToggleTheme, onThemeModeChange, onInstallPwa }: Props) {
   const [section, setSection] = useState<"overview" | "quran" | "settings">("overview");
   const [now, setNow] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState(() => new Date());
@@ -82,6 +87,8 @@ export function PublicPortal({ locale, dark, t, onLogin, onToggleLocale, onToggl
     isha: t.prayerIsha,
   }), [t]);
   const reciter = QURAN_RECITERS.find((item) => item.id === reciterId) ?? QURAN_RECITERS[0];
+  const themeTitle = themeMode === "dark" ? t.themeDark : themeMode === "light" ? t.themeLight : t.themeSystem;
+  const themeIcon = themeMode === "dark" ? "☼" : themeMode === "light" ? "☾" : "◐";
   const currentAudioUrl = useMemo(() => quranAudioUrl(reciter, surahNumber), [reciter, surahNumber]);
   const prayerToday = getPrayerDay(now);
   const nextPrayer = getNextPrayer(now, prayerToday);
@@ -286,14 +293,16 @@ export function PublicPortal({ locale, dark, t, onLogin, onToggleLocale, onToggl
       <header className="public-header">
         <div className="brand"><Image src="/logo.png" width={52} height={52} alt="" className="logo" /><div><strong>{t.title}</strong><span>{t.mosque}</span></div></div>
         <div className="public-actions">
-          <button type="button" className="icon-button" aria-label={t.toggleTheme} onClick={onToggleTheme}>{dark ? "☼" : "☾"}</button>
+          <button type="button" className="icon-button" aria-label={themeTitle} title={themeTitle} onClick={onToggleTheme}>{themeIcon}</button>
           <button type="button" className="language-button" onClick={onToggleLocale}>{isArabic ? t.englishShort : t.arabicShort}</button>
+          <a className="secondary-button public-download-link" href="/download">{t.downloadApp}</a>
           <button type="button" className="secondary-button" onClick={onLogin}>{t.loginToApp}</button>
         </div>
       </header>
       <section className="public-content">
         <div className="welcome">
           <div><p className="eyebrow">{t.mosque}</p><h1>{t.publicWelcome}</h1><p>{t.publicDescription}</p></div>
+          {installPromptAvailable && <button type="button" className="primary-button public-install-button" onClick={onInstallPwa}>{t.installPwa}</button>}
         </div>
         <nav className="public-tabs" aria-label={t.mainNavigation}>
           {(["overview", "quran", "settings"] as const).map((item) => (
@@ -392,6 +401,12 @@ export function PublicPortal({ locale, dark, t, onLogin, onToggleLocale, onToggl
         </>}
         {section === "settings" && <section className="prayer-settings-card">
           <h2>{t.prayerSettings}</h2>
+          <label className="setting-row"><span>{t.themeMode}</span><select value={themeMode} onChange={(event) => {
+            const value = event.target.value;
+            if (value === "dark" || value === "light" || value === "system") onThemeModeChange(value);
+          }}>
+            <option value="dark">{t.themeDark}</option><option value="light">{t.themeLight}</option><option value="system">{t.themeSystem}</option>
+          </select></label>
           <label className="setting-row"><span>{t.enableAdhan}</span><input type="checkbox" checked={alerts.enabled} onChange={(event) => persistAlerts({ ...alerts, enabled: event.target.checked })} /></label>
           <label className="setting-row"><span>{t.enableNotifications}</span><button type="button" className="secondary-button" onClick={() => void enableNotifications()}>{alerts.notifications ? t.active : t.enableNotifications}</button></label>
           <label className="setting-row"><span>{t.chooseMuezzin}</span><select value={alerts.voice} onChange={(event) => persistAlerts({ ...alerts, voice: event.target.value })}>

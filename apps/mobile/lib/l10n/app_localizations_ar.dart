@@ -12,6 +12,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get appTitle => 'الماهر بالقرآن';
 
   @override
+  String get themeDark => 'المظهر الليلي';
+
+  @override
+  String get themeLight => 'المظهر النهاري';
+
+  @override
+  String get themeSystem => 'اتباع مظهر الجهاز';
+
+  @override
   String get mosqueName => 'جامع الإيمان · المزرعة';
 
   @override

@@ -12,6 +12,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'Al-Maher bil-Quran';
 
   @override
+  String get themeDark => 'Dark appearance';
+
+  @override
+  String get themeLight => 'Light appearance';
+
+  @override
+  String get themeSystem => 'Use device appearance';
+
+  @override
   String get mosqueName => 'Al-Iman Mosque · Al-Mazra\'a';
 
   @override

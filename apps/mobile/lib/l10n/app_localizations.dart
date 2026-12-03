@@ -104,6 +104,24 @@ abstract class AppLocalizations {
   /// **'Al-Maher bil-Quran'**
   String get appTitle;
 
+  /// No description provided for @themeDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark appearance'**
+  String get themeDark;
+
+  /// No description provided for @themeLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light appearance'**
+  String get themeLight;
+
+  /// No description provided for @themeSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'Use device appearance'**
+  String get themeSystem;
+
   /// No description provided for @mosqueName.
   ///
   /// In en, this message translates to:

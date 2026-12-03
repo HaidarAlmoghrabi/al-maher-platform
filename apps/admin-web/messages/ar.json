@@ -122,6 +122,14 @@
   "tourAnnouncementsDescription": "تابع إعلانات الحلقة والحكمة اليومية في التطبيق.",
   "downloadPageTitle": "الماهر بالقرآن",
   "downloadPageSubtitle": "جامع الإيمان · المزرعة",
+  "downloadApp": "تنزيل التطبيق",
+  "downloadQrHint": "امسح الرمز من أي جهاز لفتح صفحة التنزيل المناسبة تلقائياً.",
+  "copyDownloadLink": "نسخ رابط التنزيل",
+  "shareDownloadLink": "مشاركة رابط التنزيل",
+  "downloadLinkCopied": "تم نسخ رابط التنزيل.",
+  "downloadLinkCopyFailed": "تعذر نسخ الرابط. انسخه يدوياً من البطاقة.",
+  "shareError": "تعذرت مشاركة رابط التنزيل.",
+  "installError": "تعذر فتح نافذة التثبيت. جرّب قائمة المتصفح.",
   "downloadForAndroid": "تطبيق Android",
   "downloadApk": "تنزيل ملف APK",
   "apkNotConfigured": "رابط APK غير مُعدّ بعد. يمكن تثبيت نسخة الويب الآن.",
@@ -215,6 +223,10 @@
   ,"audioProgress": "موضع التشغيل"
   ,"volume": "مستوى الصوت"
   ,"toggleTheme": "تبديل المظهر"
+  ,"themeMode": "المظهر"
+  ,"themeDark": "ليلي"
+  ,"themeLight": "نهاري"
+  ,"themeSystem": "تلقائي حسب الجهاز"
   ,"close": "إغلاق"
   ,"alertAudioSampleNotice": "الملفات الصوتية الحالية عينات مؤقتة وليست تسجيلات أذان أصلية؛ استبدلها بتسجيلات مرخصة قبل النشر."
   ,"playLesson": "تشغيل الدرس"
