@@ -1,4 +1,4 @@
-const CACHE_NAME = "al-maher-shell-v4";
+const CACHE_NAME = "al-maher-shell-v5";
 const SHELL_URLS = [
   "/", "/download", "/manifest.json", "/logo.png", "/icon-192.png", "/icon-512.png", "/audio/adhan.mp3",
   "/audio/adhan_haram.mp3", "/audio/adhan_nabawi.mp3", "/audio/adhan_aqsa.mp3",

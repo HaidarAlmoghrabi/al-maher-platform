@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { fetchSurah, QURAN_SURAHS, type QuranSurah } from "./lib/quran";
 import { getNextPrayer, getPrayerDay, type PrayerKey } from "./lib/prayer";
-import { formatAudioDuration, QURAN_RECITERS, quranAudioUrl } from "./lib/quran-audio";
+import { QURAN_RECITERS, quranAudioUrl } from "./lib/quran-audio";
 import { OFFLINE_WISDOM } from "./lib/wisdom-fallback";
 import type { ThemeMode } from "./lib/use-theme-mode";
 
@@ -68,9 +68,6 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
   const [message, setMessage] = useState("");
   const [loadingSurah, setLoadingSurah] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(1);
   const [downloaded, setDownloaded] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const tRef = useRef(t);
@@ -152,7 +149,6 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
     if (!audio) return;
     audio.src = currentAudioUrl;
     audio.load();
-    setCurrentTime(0);
     setPlaying(false);
     if (typeof caches !== "undefined") {
       void caches.open(AUDIO_CACHE).then((cache) => cache.match(currentAudioUrl))
@@ -382,22 +378,10 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
               </div>}
             </article>
           </div>
-          <audio ref={audioRef} preload="metadata" onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)} onLoadedMetadata={(event) => setDuration(event.currentTarget.duration || 0)} onEnded={() => setPlaying(false)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
-          <div className="sticky-audio-player">
-            <strong>{reciter.name} · {surah?.name ?? QURAN_SURAHS[surahNumber - 1]?.arabicName}</strong>
-            <div className="audio-controls">
-              <button type="button" className="secondary-button" aria-label="-10" onClick={() => { if (audioRef.current) audioRef.current.currentTime = Math.max(0, currentTime - 10); }}>−10</button>
-              <button type="button" className="primary-button" onClick={() => playing ? audioRef.current?.pause() : void playSurah()}>{playing ? t.pause : t.play}</button>
-              <button type="button" className="secondary-button" aria-label="+10" onClick={() => { if (audioRef.current) audioRef.current.currentTime = Math.min(duration, currentTime + 10); }}>+10</button>
-              <span>{formatAudioDuration(currentTime)} / {Number.isFinite(duration) ? formatAudioDuration(duration) : "00:00"}</span>
-            </div>
-            <input aria-label={t.audioProgress} type="range" min="0" max={duration || 0} step="1" value={Math.min(currentTime, duration || 0)} onChange={(event) => { if (audioRef.current) audioRef.current.currentTime = Number(event.target.value); }} />
-            <label className="volume-control">{t.volume}<input aria-label={t.volume} type="range" min="0" max="1" step="0.05" value={volume} onChange={(event) => {
-              const next = Number(event.target.value);
-              setVolume(next);
-              if (audioRef.current) audioRef.current.volume = next;
-            }} /></label>
-          </div>
+          <audio ref={audioRef} preload="metadata" onEnded={() => setPlaying(false)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+          <button type="button" className={`audio-fab ${playing ? "playing" : ""}`} aria-label={playing ? t.pause : t.play} title={playing ? t.pause : t.play} onClick={() => playing ? audioRef.current?.pause() : void playSurah()}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={playing ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M8 5v14l11-7z"} /></svg>
+          </button>
         </>}
         {section === "settings" && <section className="prayer-settings-card">
           <h2>{t.prayerSettings}</h2>

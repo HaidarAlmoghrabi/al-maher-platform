@@ -9,7 +9,7 @@ import arabicMessages from "../../messages/ar.json";
 import englishMessages from "../../messages/en.json";
 import { fetchSurah, QURAN_SURAHS, QuranSurah } from "./lib/quran";
 import { getNextPrayer, getPrayerDay, PrayerKey } from "./lib/prayer";
-import { formatAudioDuration, QURAN_RECITERS, quranAudioUrl } from "./lib/quran-audio";
+import { QURAN_RECITERS, quranAudioUrl } from "./lib/quran-audio";
 import { PublicPortal } from "./public-portal";
 import { OFFLINE_WISDOM } from "./lib/wisdom-fallback";
 import { useThemeMode } from "./lib/use-theme-mode";
@@ -145,10 +145,7 @@ export default function Home() {
   const [quranError, setQuranError] = useState("");
   const [quranBookmark, setQuranBookmark] = useState<{ surah: number; ayah: number } | null>(null);
   const [quranReciterId, setQuranReciterId] = useState("afs");
-  const [quranAudioTime, setQuranAudioTime] = useState(0);
-  const [quranAudioDuration, setQuranAudioDuration] = useState(0);
   const [quranAudioPlaying, setQuranAudioPlaying] = useState(false);
-  const [quranAudioVolume, setQuranAudioVolume] = useState(1);
   const [quranAudioDownloaded, setQuranAudioDownloaded] = useState(false);
   const [passwordUser, setPasswordUser] = useState<Student | Supervisor | null>(null);
   const [recordingLessonId, setRecordingLessonId] = useState("");
@@ -332,7 +329,6 @@ export default function Home() {
   }, [section, selectedSurah, t.error]);
 
   useEffect(() => {
-    setQuranAudioTime(0);
     setQuranAudioPlaying(false);
     if (typeof caches === "undefined") {
       setQuranAudioDownloaded(false);
@@ -1162,30 +1158,16 @@ export default function Home() {
               src={quranAudioSource}
               preload="metadata"
               hidden
-              onTimeUpdate={(event) => setQuranAudioTime(event.currentTarget.currentTime)}
-              onLoadedMetadata={(event) => setQuranAudioDuration(event.currentTarget.duration || 0)}
               onPlay={() => setQuranAudioPlaying(true)}
               onPause={() => setQuranAudioPlaying(false)}
               onEnded={() => setQuranAudioPlaying(false)}
             />
-            <div className="sticky-audio-player">
-              <strong>{quranReciter.name} · {quranSurah?.name ?? QURAN_SURAHS[selectedSurah - 1]?.arabicName}</strong>
-              <div className="audio-controls">
-                <button type="button" className="secondary-button" onClick={() => { if (quranAudioRef.current) quranAudioRef.current.currentTime = Math.max(0, quranAudioTime - 10); }}>−10</button>
-                <button type="button" className="primary-button" onClick={() => {
-                  if (quranAudioPlaying) quranAudioRef.current?.pause();
-                  else void quranAudioRef.current?.play().catch((error: unknown) => setNotice(error instanceof Error ? error.message : t.error));
-                }}>{quranAudioPlaying ? t.pause : t.play}</button>
-                <button type="button" className="secondary-button" onClick={() => { if (quranAudioRef.current) quranAudioRef.current.currentTime = Math.min(quranAudioDuration, quranAudioTime + 10); }}>+10</button>
-                <span>{formatAudioDuration(quranAudioTime)} / {Number.isFinite(quranAudioDuration) ? formatAudioDuration(quranAudioDuration) : "00:00"}</span>
-              </div>
-              <input aria-label={t.audioProgress} type="range" min="0" max={quranAudioDuration || 0} step="1" value={Math.min(quranAudioTime, quranAudioDuration || 0)} onChange={(event) => { if (quranAudioRef.current) quranAudioRef.current.currentTime = Number(event.target.value); }} />
-              <label className="volume-control">{t.volume}<input aria-label={t.volume} type="range" min="0" max="1" step="0.05" value={quranAudioVolume} onChange={(event) => {
-                const next = Number(event.target.value);
-                setQuranAudioVolume(next);
-                if (quranAudioRef.current) quranAudioRef.current.volume = next;
-              }} /></label>
-            </div>
+            <button type="button" className={`audio-fab ${quranAudioPlaying ? "playing" : ""}`} aria-label={quranAudioPlaying ? t.pause : t.play} title={quranAudioPlaying ? t.pause : t.play} onClick={() => {
+              if (quranAudioPlaying) quranAudioRef.current?.pause();
+              else void quranAudioRef.current?.play().catch((error: unknown) => setNotice(error instanceof Error ? error.message : t.error));
+            }}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={quranAudioPlaying ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M8 5v14l11-7z"} /></svg>
+            </button>
           </section>}
           {section === "students" && <section className="data-section">
             <div className="section-heading"><h2>{t.students}</h2><button className="primary-button" onClick={() => setShowStudentForm(true)}>{t.addStudent}</button></div>

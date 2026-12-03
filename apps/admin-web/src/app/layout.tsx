@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { ServiceWorkerRegister } from "./service-worker-register";
 import "./globals.css";
 
@@ -11,6 +11,11 @@ export const metadata: Metadata = {
     icon: [{ url: "/icon-192.png", sizes: "192x192" }, { url: "/icon-512.png", sizes: "512x512" }],
     apple: "/icon-192.png",
   },
+};
+
+export const viewport: Viewport = {
+  colorScheme: "only light",
+  themeColor: "#041E18",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
