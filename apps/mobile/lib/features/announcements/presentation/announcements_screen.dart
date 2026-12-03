@@ -5,7 +5,9 @@ import '../../../core/providers.dart';
 import '../../../l10n/app_localizations.dart';
 
 class AnnouncementsScreen extends ConsumerStatefulWidget {
-  const AnnouncementsScreen({super.key});
+  const AnnouncementsScreen({super.key, this.publicOnly = false});
+
+  final bool publicOnly;
 
   @override
   ConsumerState<AnnouncementsScreen> createState() => _AnnouncementsScreenState();
@@ -17,7 +19,7 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
   @override
   void initState() {
     super.initState();
-    _announcements = ref.read(apiClientProvider).getAnnouncements();
+    _announcements = ref.read(apiClientProvider).getAnnouncements(publicOnly: widget.publicOnly);
   }
 
   @override
@@ -39,7 +41,7 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
         }
         return RefreshIndicator(
           onRefresh: () async {
-            final next = ref.read(apiClientProvider).getAnnouncements();
+            final next = ref.read(apiClientProvider).getAnnouncements(publicOnly: widget.publicOnly);
             setState(() => _announcements = next);
             await next;
           },

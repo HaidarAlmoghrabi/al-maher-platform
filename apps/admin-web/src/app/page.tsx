@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { driver } from "driver.js";
 import "driver.js/dist/driver.css";
@@ -9,6 +9,8 @@ import arabicMessages from "../../messages/ar.json";
 import englishMessages from "../../messages/en.json";
 import { fetchSurah, QURAN_SURAHS, QuranSurah } from "./lib/quran";
 import { getNextPrayer, getPrayerDay, PrayerKey } from "./lib/prayer";
+import { formatAudioDuration, QURAN_RECITERS, quranAudioUrl } from "./lib/quran-audio";
+import { PublicPortal } from "./public-portal";
 
 type Locale = "ar" | "en";
 type SessionUser = {
@@ -39,7 +41,26 @@ type Circle = {
 };
 type Student = { id: string; username: string; fullName: string; mosqueId?: string | null; role: string; isActive?: boolean; circleId?: string | null };
 type Supervisor = Student & { circleId: string | null };
-type Lesson = { id: string; titleAr: string; titleEn: string; weekOf: string | null };
+type Lesson = {
+  id: string;
+  titleAr: string;
+  titleEn: string;
+  weekOf: string | null;
+  videoStorageKey?: string | null;
+  progress?: { isCompleted: boolean; completedAt: string | null }[];
+};
+type LessonSubmission = {
+  id: string;
+  storageKey: string;
+  submittedAt: string;
+  student: { id: string; fullName: string; mosqueId?: string | null };
+};
+type LessonProgress = {
+  id: string;
+  isCompleted: boolean;
+  completedAt: string | null;
+  student: { id: string; fullName: string; mosqueId?: string | null };
+};
 type AttendanceEntry = { id: string; status: string; sessionDate: string; student: { fullName: string }; circle: Circle };
 type Announcement = { id: string; titleAr: string; titleEn: string; bodyAr: string; bodyEn: string };
 type Page<T> = { items: T[]; total: number };
@@ -49,6 +70,11 @@ type InstallPrompt = Event & {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 type StandaloneNavigator = Navigator & { standalone?: boolean };
+declare global {
+  interface Window {
+    __deferredPrompt?: InstallPrompt;
+  }
+}
 
 const translations = {
   ar: arabicMessages,
@@ -69,6 +95,7 @@ function saveFile(blob: Blob, fileName: string) {
 function visibleTourTarget(name: string): Element {
   const targets = Array.from(document.querySelectorAll(`[data-tour="${name}"]`));
   const target = targets.find((element) => element.getClientRects().length > 0) ?? targets[0];
+  if (!target && name === "practice") return visibleTourTarget("lessons");
   if (!target) throw new Error(`Tour target "${name}" was not found`);
   return target;
 }
@@ -105,6 +132,7 @@ export default function Home() {
   const [continueInBrowser, setContinueInBrowser] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
   const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [showLogin, setShowLogin] = useState(false);
   const [showStudentPassword, setShowStudentPassword] = useState(false);
   const [showSupervisorPassword, setShowSupervisorPassword] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -115,8 +143,31 @@ export default function Home() {
   const [quranSurah, setQuranSurah] = useState<QuranSurah | null>(null);
   const [quranLoading, setQuranLoading] = useState(false);
   const [quranError, setQuranError] = useState("");
+  const [quranBookmark, setQuranBookmark] = useState<{ surah: number; ayah: number } | null>(null);
+  const [quranReciterId, setQuranReciterId] = useState("afs");
+  const [quranAudioTime, setQuranAudioTime] = useState(0);
+  const [quranAudioDuration, setQuranAudioDuration] = useState(0);
+  const [quranAudioPlaying, setQuranAudioPlaying] = useState(false);
+  const [quranAudioVolume, setQuranAudioVolume] = useState(1);
+  const [quranAudioDownloaded, setQuranAudioDownloaded] = useState(false);
   const [passwordUser, setPasswordUser] = useState<Student | Supervisor | null>(null);
+  const [recordingLessonId, setRecordingLessonId] = useState("");
+  const [recording, setRecording] = useState(false);
+  const [recordedAudio, setRecordedAudio] = useState<Blob | null>(null);
+  const [recordedAudioUrl, setRecordedAudioUrl] = useState("");
+  const [activeSubmissionLesson, setActiveSubmissionLesson] = useState<Lesson | null>(null);
+  const [lessonProgress, setLessonProgress] = useState<LessonProgress[]>([]);
+  const [lessonSubmissions, setLessonSubmissions] = useState<LessonSubmission[]>([]);
+  const [submissionAudioUrls, setSubmissionAudioUrls] = useState<Record<string, string>>({});
+  const [lessonVideo, setLessonVideo] = useState<{ title: string; url: string } | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const quranAudioRef = useRef<HTMLAudioElement>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordingStartedAtRef = useRef(0);
   const t = useMemo(() => translations[locale], [locale]);
+  const quranReciter = QURAN_RECITERS.find((item) => item.id === quranReciterId) ?? QURAN_RECITERS[0];
+  const quranAudioSource = quranAudioUrl(quranReciter, selectedSurah);
 
   const request = useCallback(async <T,>(
     path: string,
@@ -246,10 +297,20 @@ export default function Home() {
     setStandaloneMode(standalone);
     const onBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
-      setInstallPrompt(event as InstallPrompt);
+      const prompt = event as InstallPrompt;
+      window.__deferredPrompt = prompt;
+      setInstallPrompt(prompt);
+    };
+    const onPromptAvailable = () => {
+      if (window.__deferredPrompt) setInstallPrompt(window.__deferredPrompt);
     };
     window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
-    return () => window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+    window.addEventListener("al-maher-install-prompt", onPromptAvailable);
+    if (window.__deferredPrompt) setInstallPrompt(window.__deferredPrompt);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+      window.removeEventListener("al-maher-install-prompt", onPromptAvailable);
+    };
   }, []);
 
   useEffect(() => {
@@ -268,6 +329,22 @@ export default function Home() {
   }, [section, selectedSurah, t.error]);
 
   useEffect(() => {
+    setQuranAudioTime(0);
+    setQuranAudioPlaying(false);
+    if (typeof caches === "undefined") {
+      setQuranAudioDownloaded(false);
+      return;
+    }
+    void caches.open("al-maher-quran-v1")
+      .then((cache) => cache.match(quranAudioSource))
+      .then((response) => setQuranAudioDownloaded(Boolean(response)))
+      .catch((error: unknown) => {
+        console.error("Could not check offline Quran audio:", error);
+        setQuranAudioDownloaded(false);
+      });
+  }, [quranAudioSource]);
+
+  useEffect(() => {
     const saved = localStorage.getItem("al-maher-token");
     if (saved) {
       setToken(saved);
@@ -276,10 +353,31 @@ export default function Home() {
   }, [loadDashboard]);
 
   useEffect(() => {
+    try {
+      const saved = localStorage.getItem("al-maher:quran:bookmark");
+      if (!saved) return;
+      const value = JSON.parse(saved) as { surah?: number; ayah?: number };
+      if (Number.isInteger(value.surah) && value.surah! >= 1 && value.surah! <= 114 &&
+          Number.isInteger(value.ayah) && value.ayah! >= 1) {
+        setQuranBookmark({ surah: value.surah!, ayah: value.ayah! });
+      }
+    } catch (error) {
+      console.error("Could not restore Quran bookmark:", error);
+      setNotice(t.error);
+    }
+  }, [t.error]);
+
+  useEffect(() => {
     if (!user || localStorage.getItem(`al-maher.hasSeenTour.${user.id}`)) return;
     const timeout = window.setTimeout(startTour, 500);
     return () => window.clearTimeout(timeout);
   }, [startTour, user]);
+
+  useEffect(() => () => {
+    if (mediaRecorderRef.current?.state === "recording") mediaRecorderRef.current.stop();
+    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+    if (recordedAudioUrl) URL.revokeObjectURL(recordedAudioUrl);
+  }, [recordedAudioUrl]);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -450,42 +548,66 @@ export default function Home() {
   }
 
   async function downloadQr(format: "svg" | "png") {
-      const svg = document.querySelector<SVGSVGElement>("#download-qr-code");
-      if (!svg) {
-        setNotice(t.qrUnavailable);
+    const svg = document.querySelector<SVGSVGElement>("#download-qr-code");
+    if (!svg) {
+      setNotice(t.qrUnavailable);
+      return;
+    }
+
+    try {
+      const svgText = new XMLSerializer().serializeToString(svg);
+      if (format === "svg") {
+        saveFile(new Blob([svgText], { type: "image/svg+xml;charset=utf-8" }), "al-maher-download.svg");
         return;
       }
+      const image = new window.Image();
+      const imageUrl = URL.createObjectURL(new Blob([svgText], { type: "image/svg+xml;charset=utf-8" }));
       try {
-        const svgText = new XMLSerializer().serializeToString(svg);
-        if (format === "svg") {
-          saveFile(new Blob([svgText], { type: "image/svg+xml;charset=utf-8" }), "al-maher-download.svg");
-          return;
-        }
-        const image = new window.Image();
-        const imageUrl = URL.createObjectURL(new Blob([svgText], { type: "image/svg+xml;charset=utf-8" }));
-        try {
-          await new Promise<void>((resolve, reject) => {
-            image.onload = () => resolve();
-            image.onerror = () => reject(new Error(t.qrUnavailable));
-            image.src = imageUrl;
-          });
-          const canvas = document.createElement("canvas");
-          canvas.width = 768;
-          canvas.height = 768;
-          const context = canvas.getContext("2d");
-          if (!context) throw new Error(t.qrUnavailable);
-          context.fillStyle = "#ffffff";
-          context.fillRect(0, 0, canvas.width, canvas.height);
-          context.drawImage(image, 0, 0, canvas.width, canvas.height);
-          const blob = await new Promise<Blob>((resolve, reject) => {
-            canvas.toBlob((result) => result ? resolve(result) : reject(new Error(t.qrUnavailable)), "image/png");
-          });
-          saveFile(blob, "al-maher-download.png");
-        } finally {
-          URL.revokeObjectURL(imageUrl);
-        }
-      } catch (error) {
-        setNotice(error instanceof Error ? error.message : t.qrUnavailable);
+        await new Promise<void>((resolve, reject) => {
+          image.onload = () => resolve();
+          image.onerror = () => reject(new Error(t.qrUnavailable));
+          image.src = imageUrl;
+        });
+        const canvas = document.createElement("canvas");
+        canvas.width = 768;
+        canvas.height = 768;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error(t.qrUnavailable);
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob((result) => result ? resolve(result) : reject(new Error(t.qrUnavailable)), "image/png");
+        });
+        saveFile(blob, "al-maher-download.png");
+      } finally {
+        URL.revokeObjectURL(imageUrl);
+      }
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : t.qrUnavailable);
+    }
+  }
+
+  async function downloadQuranAudio() {
+    try {
+      const response = await fetch(quranAudioSource, { mode: "cors" });
+      if (!response.ok) throw new Error(`Audio request failed (${response.status})`);
+      await (await caches.open("al-maher-quran-v1")).put(quranAudioSource, response.clone());
+      setQuranAudioDownloaded(true);
+    } catch (error) {
+      console.error("Could not cache Quran audio:", error);
+      setNotice(t.offlineDownloadFailed);
+    }
+  }
+
+  function saveQuranBookmark(surah: number, ayah: number) {
+    try {
+      const bookmark = { surah, ayah };
+      localStorage.setItem("al-maher:quran:bookmark", JSON.stringify(bookmark));
+      setQuranBookmark(bookmark);
+    } catch (error) {
+      console.error("Could not save Quran bookmark:", error);
+      setNotice(t.error);
     }
   }
 
@@ -600,6 +722,140 @@ export default function Home() {
     }
   }
 
+  async function completeLesson(lesson: Lesson) {
+    try {
+      await request(`/lessons/${lesson.id}/complete`, { method: "POST" });
+      setLessons((items) => items.map((item) => item.id === lesson.id
+        ? { ...item, progress: [{ isCompleted: true, completedAt: new Date().toISOString() }] }
+        : item));
+      setNotice(t.lessonCompleted);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : t.error);
+    }
+  }
+
+  async function startLessonRecording(lessonId: string) {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setNotice(t.recordingUnsupported);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"]
+        .find((candidate) => MediaRecorder.isTypeSupported(candidate));
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      audioChunksRef.current = [];
+      const oldUrl = recordedAudioUrl;
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      setRecordedAudio(null);
+      setRecordedAudioUrl("");
+      mediaStreamRef.current = stream;
+      mediaRecorderRef.current = recorder;
+      recordingStartedAtRef.current = Date.now();
+      recorder.addEventListener("dataavailable", (event) => {
+        if (event.data.size) audioChunksRef.current.push(event.data);
+      });
+      recorder.addEventListener("stop", () => {
+        const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        stream.getTracks().forEach((track) => track.stop());
+        mediaStreamRef.current = null;
+        if (blob.size > 5 * 1024 * 1024) {
+          setNotice(t.recordingTooLarge);
+          setRecording(false);
+          setRecordingLessonId("");
+          return;
+        }
+        setRecordedAudio(blob);
+        setRecordedAudioUrl(URL.createObjectURL(blob));
+        setRecording(false);
+      });
+      recorder.start();
+      setRecordingLessonId(lessonId);
+      setRecording(true);
+      setNotice("");
+    } catch (error) {
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+      setNotice(error instanceof DOMException && error.name === "NotAllowedError"
+        ? t.recordingPermission
+        : error instanceof Error ? error.message : t.error);
+    }
+  }
+
+  function stopLessonRecording() {
+    const recorder = mediaRecorderRef.current;
+    if (recorder?.state === "recording") recorder.stop();
+  }
+
+  async function submitLessonRecording() {
+    const blob = recordedAudio;
+    const lessonId = recordingLessonId;
+    if (!blob || !lessonId) return;
+    if (blob.size > 5 * 1024 * 1024) {
+      setNotice(t.recordingTooLarge);
+      return;
+    }
+    setBusy(true);
+    try {
+      const contentType = blob.type.startsWith("audio/") ? blob.type.split(";")[0] : "audio/webm";
+      const signed = await request<{ key: string; url: string }>("/uploads/presign", {
+        method: "POST",
+        body: JSON.stringify({ contentType, contentLength: blob.size }),
+      });
+      const upload = await fetch(signed.url, { method: "PUT", headers: { "Content-Type": contentType }, body: blob });
+      if (!upload.ok) throw new Error(`${t.uploadFailed} (${upload.status})`);
+      await request(`/lessons/${lessonId}/audio`, {
+        method: "POST",
+        body: JSON.stringify({
+          storageKey: signed.key,
+          durationSeconds: Math.max(1, Math.round((Date.now() - recordingStartedAtRef.current) / 1000)),
+        }),
+      });
+      setRecordedAudio(null);
+      URL.revokeObjectURL(recordedAudioUrl);
+      setRecordedAudioUrl("");
+      setRecordingLessonId("");
+      setNotice(t.success);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : t.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openLessonSubmissions(lesson: Lesson) {
+    setActiveSubmissionLesson(lesson);
+    setBusy(true);
+    try {
+      const result = await request<{ progress: LessonProgress[]; submissions: LessonSubmission[] }>(`/lessons/${lesson.id}/submissions`);
+      setLessonProgress(result.progress);
+      setLessonSubmissions(result.submissions);
+      setSubmissionAudioUrls({});
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : t.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadSubmissionAudio(submission: LessonSubmission) {
+    try {
+      const result = await request<{ url: string }>(`/media/submission-playback-url?submissionId=${encodeURIComponent(submission.id)}`);
+      setSubmissionAudioUrls((urls) => ({ ...urls, [submission.id]: result.url }));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : t.error);
+    }
+  }
+
+  async function playLessonVideo(lesson: Lesson) {
+    try {
+      const result = await request<{ url: string }>(`/media/playback-url?lessonId=${encodeURIComponent(lesson.id)}`);
+      setLessonVideo({ title: locale === "ar" ? lesson.titleAr : lesson.titleEn, url: result.url });
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : t.error);
+    }
+  }
+
   async function sendReminder() {
     setBusy(true);
     try {
@@ -621,54 +877,6 @@ export default function Home() {
           body: JSON.stringify({ refreshToken }),
         });
       }
-
-      async function installPwa() {
-        if (!installPrompt) return;
-        await installPrompt.prompt();
-        await installPrompt.userChoice;
-        setInstallPrompt(null);
-      }
-
-      if (standaloneMode === null) {
-        return <main className="shell dark auth-shell"><div className="splash-loader"><Image src="/logo.png" width={112} height={112} alt="" /></div></main>;
-      }
-
-      if (!standaloneMode && !continueInBrowser) {
-        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
-          || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-        return (
-          <main className={dark ? "shell dark install-shell" : "shell light install-shell"} dir={locale === "ar" ? "rtl" : "ltr"}>
-            <article className="install-card">
-              <div className="install-orbit"><Image src="/logo.png" width={112} height={112} alt="" className="install-logo" priority /></div>
-              <p className="install-eyebrow">{t.mosque}</p>
-              <h1>{t.downloadPageTitle}</h1>
-              <p className="install-description">{t.installWelcomeDescription}</p>
-              {isIOS ? (
-                <div className="ios-install-guide">
-                  <strong>{t.installIos}</strong>
-                  <p>{t.iosStepOne}</p>
-                  <p>{t.iosStepTwo}</p>
-                  <p>{t.iosStepThree}</p>
-                </div>
-              ) : (
-                <>
-                  <button className="primary-button install-button" onClick={() => void installPwa()} disabled={!installPrompt}>
-                    {installPrompt ? t.installPwa : t.installHint}
-                  </button>
-                  {installPrompt && <p className="install-support">{t.installPwaHint}</p>}
-                </>
-              )}
-              <button type="button" className="continue-browser" onClick={() => setContinueInBrowser(true)}>
-                {t.continueInBrowser}
-              </button>
-              <div className="auth-controls">
-                <button type="button" className="language-button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? t.englishShort : t.arabicShort}</button>
-                <button type="button" className="icon-button" onClick={() => setDark(!dark)}>{dark ? "☼" : "☾"}</button>
-              </div>
-            </article>
-          </main>
-        );
-      }
     } catch (error) {
       setNotice(error instanceof Error ? error.message : t.error);
     } finally {
@@ -677,6 +885,14 @@ export default function Home() {
       setToken("");
       setUser(null);
     }
+  }
+
+  async function installPwa() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    await installPrompt.userChoice;
+    window.__deferredPrompt = undefined;
+    setInstallPrompt(null);
   }
 
   const date = new Intl.DateTimeFormat(locale === "ar" ? "ar-SY" : "en-US", {
@@ -702,9 +918,54 @@ export default function Home() {
   const countdown = `${Math.floor(countdownSeconds / 3600).toString().padStart(2, "0")}:${Math.floor((countdownSeconds % 3600) / 60).toString().padStart(2, "0")}:${(countdownSeconds % 60).toString().padStart(2, "0")}`;
 
   if (!user) {
+    if (standaloneMode === null) {
+      return <main className="shell dark auth-shell"><div className="splash-loader"><Image src="/logo.png" width={112} height={112} alt="" /></div></main>;
+    }
+    if (!standaloneMode && !continueInBrowser) {
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+        || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      return (
+        <main className={dark ? "shell dark install-shell" : "shell light install-shell"} dir={locale === "ar" ? "rtl" : "ltr"}>
+          <article className="install-card">
+            <div className="install-orbit"><Image src="/logo.png" width={112} height={112} alt="" className="install-logo" priority /></div>
+            <p className="install-eyebrow">{t.mosque}</p>
+            <h1>{t.downloadPageTitle}</h1>
+            <p className="install-description">{t.installWelcomeDescription}</p>
+            {isIOS ? (
+              <div className="ios-install-guide">
+                <strong>{t.installIos}</strong><p>{t.iosStepOne}</p><p>{t.iosStepTwo}</p><p>{t.iosStepThree}</p>
+              </div>
+            ) : (
+              <>
+                <button className="primary-button install-button" onClick={() => void installPwa()} disabled={!installPrompt}>
+                  {installPrompt ? t.installPwa : t.installHint}
+                </button>
+                {installPrompt && <p className="install-support">{t.installPwaHint}</p>}
+              </>
+            )}
+            <button type="button" className="continue-browser" onClick={() => setContinueInBrowser(true)}>{t.continueInBrowser}</button>
+            <div className="auth-controls">
+              <button type="button" className="language-button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? t.englishShort : t.arabicShort}</button>
+              <button type="button" className="icon-button" onClick={() => setDark(!dark)}>{dark ? "☼" : "☾"}</button>
+            </div>
+          </article>
+        </main>
+      );
+    }
+    if (!showLogin) {
+      return <PublicPortal
+        locale={locale}
+        dark={dark}
+        t={t}
+        onLogin={() => setShowLogin(true)}
+        onToggleLocale={() => setLocale((value) => value === "ar" ? "en" : "ar")}
+        onToggleTheme={() => setDark((value) => !value)}
+      />;
+    }
     return (
       <main className={dark ? "shell dark auth-shell" : "shell light auth-shell"} dir={locale === "ar" ? "rtl" : "ltr"}>
         <form className="login-card" onSubmit={signIn}>
+          <button type="button" className="continue-browser" onClick={() => setShowLogin(false)}>{t.showPublic}</button>
           <Image src="/logo.png" width={104} height={104} alt="" className="login-logo" priority />
           <h1>{t.login}</h1>
           <p>{t.mosque}</p>
@@ -746,6 +1007,7 @@ export default function Home() {
     ...(user.role === "SUPER_ADMIN" ? [{ id: "organization" as const, label: t.organization }] : []),
   ];
   const activeSectionLabel = nav.find((item) => item.id === section)?.label ?? t.overview;
+  const roleLabel = user.role === "SUPER_ADMIN" ? t.admin : user.role === "SUPERVISOR" ? t.supervisor : t.roleStudent;
 
   return (
     <main className={dark ? "shell dark" : "shell light"} dir={locale === "ar" ? "rtl" : "ltr"}>
@@ -770,7 +1032,7 @@ export default function Home() {
         <div className="page">
           <div className="welcome">
             <div><p className="eyebrow">{date} · {t.location}</p><h1>{t.greeting}</h1><p>{t.greetingText}</p></div>
-            <div className="profile-chip"><div className="avatar">{user.fullName.slice(0, 1)}</div><div><strong>{user.fullName}</strong><small>{user.role === "SUPER_ADMIN" ? t.admin : t.supervisor}</small></div></div>
+            <div className="profile-chip"><div className="avatar">{user.fullName.slice(0, 1)}</div><div><strong>{user.fullName}</strong><small>{roleLabel}</small></div></div>
           </div>
           {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
           {loginError && <div className="error-message" role="alert">{loginError}</div>}
@@ -778,11 +1040,11 @@ export default function Home() {
           <section className="calendar-card" data-tour="calendar" aria-label={date}>
             <div className="calendar-top"><span className="location">◉ {t.location}</span><span className="hijri">{hijriDate}</span></div>
             <div className="calendar-main"><span className="ornament">{weekday || t.friday}</span><strong>{date}</strong><span className="next-prayer">{nextPrayer ? `${t.nextPrayer}: ` : ""}{nextPrayer && prayerEntries.find((entry) => entry.key === nextPrayer.key)?.label}<b>{nextPrayer ? countdown : ""}</b></span></div>
-            <div className="prayer-strip">{prayerEntries.map((entry) => <div className={`prayer ${nextPrayer?.key === entry.key ? "next" : ""}`} key={entry.key}><span>{entry.label}</span><b>{entry.time.toLocaleTimeString(locale === "ar" ? "ar-SY" : "en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Damascus" })}</b></div>)}</div>
+            <div className="prayer-strip">{prayerEntries.map((entry) => <div className={`prayer ${nextPrayer?.key === entry.key ? "next" : ""}`} key={entry.key}><span>{entry.label}</span><b>{entry.time.toLocaleTimeString(locale === "ar" ? "ar-SY" : "en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Damascus" })}</b></div>)}</div>
           </section>
           {user.role === "STUDENT" && user.studentDashboard && <section className="student-dashboard section-enter">
             <article className="student-welcome-card">
-              <div><p className="eyebrow">{t.studentWelcome}</p><h2>{user.fullName}</h2><small>{locale === "ar" ? user.circle?.nameAr : user.circle?.nameEn} · {t.mosqueId}: {user.mosqueId}</small></div>
+              <div><p className="eyebrow">{t.studentWelcome}</p><h2>{user.fullName}</h2><small>{locale === "ar" ? user.circle?.nameAr : user.circle?.nameEn} · {t.supervisor}: {user.circle?.supervisor?.fullName ?? t.noSupervisor} · {t.mosqueId}: {user.mosqueId}</small></div>
               <span className="student-avatar">{user.fullName.slice(0, 1)}</span>
             </article>
             <div className="student-stats">
@@ -794,18 +1056,23 @@ export default function Home() {
               <div className="section-heading"><h2>{t.recentSubmissions}</h2></div>
               {user.studentDashboard.submissions.length === 0 ? <p className="muted">{t.noSubmissions}</p> : user.studentDashboard.submissions.map((submission) => <div className="submission-row" key={submission.id}><span>{new Intl.DateTimeFormat(locale === "ar" ? "ar-SY" : "en-US", { dateStyle: "medium" }).format(new Date(submission.submittedAt))}</span><strong>{submission.status}</strong><small>{submission.feedback ?? t.waitingReview}</small></div>)}
             </article>
-            <button type="button" className="resume-quran-card" onClick={() => setSection("quran")}><span>۞</span><div><strong>{t.resumeReading}</strong><small>{t.lastQuranBookmark}</small></div>‹</button>
+            <button type="button" className="resume-quran-card" onClick={() => {
+              setSection("quran");
+              if (quranBookmark) setSelectedSurah(quranBookmark.surah);
+            }}><span>۞</span><div><strong>{t.resumeReading}</strong><small>{quranBookmark
+              ? `${locale === "ar" ? QURAN_SURAHS[quranBookmark.surah - 1]?.arabicName : QURAN_SURAHS[quranBookmark.surah - 1]?.englishName} · ${quranBookmark.ayah}`
+              : t.lastQuranBookmark}</small></div>‹</button>
           </section>}
           <div className="section-heading"><h2>{t.overview}</h2><span className="muted">{t.subtitle}</span></div>
           <div className="stats">
             <article className="stat-card"><span className="stat-icon">♙</span><p>{t.totalStudents}</p><strong>{students.length}</strong><small>{t.activeAccounts}</small></article>
             <article className="stat-card"><span className="stat-icon">▤</span><p>{t.lesson}</p><strong className="stat-text">{lessons.length}</strong><small>{t.publishedLessons}</small></article>
-            <article className="stat-card"><span className="stat-icon green">✓</span><p>{t.roleCard}</p><strong className="stat-text">{user.role === "SUPER_ADMIN" ? t.admin : t.supervisor}</strong><small>{t.scopedAccess}</small></article>
+            <article className="stat-card"><span className="stat-icon green">✓</span><p>{t.roleCard}</p><strong className="stat-text">{roleLabel}</strong><small>{t.scopedAccess}</small></article>
           </div>
           <div className="section-heading"><h2>{t.action}</h2></div>
           <div className="actions">
-            <button className="action-card" onClick={() => setShowStudentForm(true)}><span>＋</span><strong>{t.addStudent}</strong><small>{t.createStudentAccount}</small></button>
-            <button className="action-card" onClick={() => { setSection("lessons"); setShowLessonForm(true); }}><span>▤</span><strong>{t.createLesson}</strong><small>{t.pageRange}</small></button>
+            {user.role !== "STUDENT" && <button className="action-card" onClick={() => setShowStudentForm(true)}><span>＋</span><strong>{t.addStudent}</strong><small>{t.createStudentAccount}</small></button>}
+            {user.role !== "STUDENT" && <button className="action-card" onClick={() => { setSection("lessons"); setShowLessonForm(true); }}><span>▤</span><strong>{t.createLesson}</strong><small>{t.pageRange}</small></button>}
             {user.role === "SUPERVISOR" && <button className="action-card" onClick={() => void takeAttendance()} disabled={busy}><span>✓</span><strong>{t.takeAttendance}</strong><small>{t.recordCircleAttendance}</small></button>}
             {user.role === "SUPERVISOR" && <button className="action-card" onClick={() => void sendReminder()} disabled={busy}><span>◷</span><strong>{t.sendReminder}</strong><small>{t.notifyCircle}</small></button>}
           </div>
@@ -825,7 +1092,7 @@ export default function Home() {
                 const offset = (start.getDay() + 6) % 7;
                 const cells: (Date | null)[] = [
                   ...Array.from({ length: offset }, () => null),
-                  ...Array.from({ length: daysInMonth }, (_, index) => new Date(year, month, index + 1)),
+                  ...Array.from({ length: daysInMonth }, (_, index) => new Date(year, month, index + 1, 12)),
                 ];
                 while (cells.length % 7) cells.push(null);
                 return cells.map((day, index) => {
@@ -836,11 +1103,18 @@ export default function Home() {
                   return <button type="button" className={`month-day ${isToday ? "today" : ""}`} key={day.toISOString()} onClick={() => setCalendarDate(day)}>
                     <span className="month-day-number">{day.getDate()}</span>
                     <small>{hijri}</small>
-                    <b>{prayers.fajr.toLocaleTimeString("ar-SY", { hour: "2-digit", minute: "2-digit", hour12: false })}</b>
+                    <b>{prayers.fajr.toLocaleTimeString(locale === "ar" ? "ar-SY" : "en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Damascus" })}</b>
                   </button>;
                 });
               })()}
             </div>
+            <section className="selected-prayers">
+              <h2>{t.calendarSelectedDay} · {new Intl.DateTimeFormat(locale === "ar" ? "ar-SY" : "en-US", { dateStyle: "full", timeZone: "Asia/Damascus" }).format(calendarDate)}</h2>
+              <div className="prayer-strip">{prayerEntries.map((entry) => {
+                const time = getPrayerDay(calendarDate)[entry.key];
+                return <div className="prayer" key={entry.key}><span>{entry.label}</span><b>{time.toLocaleTimeString(locale === "ar" ? "ar-SY" : "en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Damascus" })}</b></div>;
+              })}</div>
+            </section>
           </section>}
           {section === "quran" && <section className="quran-section section-enter">
             <div className="section-heading quran-heading">
@@ -849,6 +1123,10 @@ export default function Home() {
                 <button type="button" className="secondary-button" onClick={() => setQuranFontSize((value) => Math.max(22, value - 2))}>A−</button>
                 <button type="button" className="secondary-button" onClick={() => setQuranFontSize((value) => Math.min(42, value + 2))}>A+</button>
               </div>
+            </div>
+            <div className="reciter-controls">
+              <label>{t.quranReciter}<select value={quranReciterId} onChange={(event) => setQuranReciterId(event.target.value)}>{QURAN_RECITERS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <button type="button" className="secondary-button" onClick={() => void downloadQuranAudio()}>{quranAudioDownloaded ? `✓ ${t.downloaded}` : t.downloadSurah}</button>
             </div>
             <div className="quran-layout">
               <aside className="surah-index">
@@ -868,6 +1146,7 @@ export default function Home() {
                     const saved = localStorage.getItem("al-maher:quran:bookmark");
                     if (saved) {
                       const bookmark = JSON.parse(saved) as { surah: number; ayah: number };
+                      setQuranBookmark(bookmark);
                       setSelectedSurah(bookmark.surah);
                       window.setTimeout(() => document.getElementById(`ayah-${bookmark.ayah}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 350);
                     }
@@ -877,9 +1156,38 @@ export default function Home() {
                 {quranLoading ? <div className="quran-loading">{t.loadingQuran}</div> : quranError ? <div className="error-message">{quranError}</div> : quranSurah && <div className="quran-ayahs" style={{ fontSize: `${quranFontSize}px` }}>
                   <div className="surah-title">سورة {quranSurah.name}</div>
                   {selectedSurah !== 9 && <div className="basmallah">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>}
-                  {quranSurah.ayahs.map((ayah) => <span id={`ayah-${ayah.numberInSurah}`} className="quran-ayah" key={ayah.number} onClick={() => localStorage.setItem("al-maher:quran:bookmark", JSON.stringify({ surah: selectedSurah, ayah: ayah.numberInSurah }))}>{ayah.text} <b>{ayah.numberInSurah}</b></span>)}
+                  {quranSurah.ayahs.map((ayah) => <span id={`ayah-${ayah.numberInSurah}`} className="quran-ayah" key={ayah.number} onClick={() => saveQuranBookmark(selectedSurah, ayah.numberInSurah)}>{ayah.text} <b>{ayah.numberInSurah}</b></span>)}
                 </div>}
               </article>
+            </div>
+            <audio
+              ref={quranAudioRef}
+              src={quranAudioSource}
+              preload="metadata"
+              hidden
+              onTimeUpdate={(event) => setQuranAudioTime(event.currentTarget.currentTime)}
+              onLoadedMetadata={(event) => setQuranAudioDuration(event.currentTarget.duration || 0)}
+              onPlay={() => setQuranAudioPlaying(true)}
+              onPause={() => setQuranAudioPlaying(false)}
+              onEnded={() => setQuranAudioPlaying(false)}
+            />
+            <div className="sticky-audio-player">
+              <strong>{quranReciter.name} · {quranSurah?.name ?? QURAN_SURAHS[selectedSurah - 1]?.arabicName}</strong>
+              <div className="audio-controls">
+                <button type="button" className="secondary-button" onClick={() => { if (quranAudioRef.current) quranAudioRef.current.currentTime = Math.max(0, quranAudioTime - 10); }}>−10</button>
+                <button type="button" className="primary-button" onClick={() => {
+                  if (quranAudioPlaying) quranAudioRef.current?.pause();
+                  else void quranAudioRef.current?.play().catch((error: unknown) => setNotice(error instanceof Error ? error.message : t.error));
+                }}>{quranAudioPlaying ? t.pause : t.play}</button>
+                <button type="button" className="secondary-button" onClick={() => { if (quranAudioRef.current) quranAudioRef.current.currentTime = Math.min(quranAudioDuration, quranAudioTime + 10); }}>+10</button>
+                <span>{formatAudioDuration(quranAudioTime)} / {Number.isFinite(quranAudioDuration) ? formatAudioDuration(quranAudioDuration) : "00:00"}</span>
+              </div>
+              <input aria-label={t.audioProgress} type="range" min="0" max={quranAudioDuration || 0} step="1" value={Math.min(quranAudioTime, quranAudioDuration || 0)} onChange={(event) => { if (quranAudioRef.current) quranAudioRef.current.currentTime = Number(event.target.value); }} />
+              <label className="volume-control">{t.volume}<input aria-label={t.volume} type="range" min="0" max="1" step="0.05" value={quranAudioVolume} onChange={(event) => {
+                const next = Number(event.target.value);
+                setQuranAudioVolume(next);
+                if (quranAudioRef.current) quranAudioRef.current.volume = next;
+              }} /></label>
             </div>
           </section>}
           {section === "students" && <section className="data-section">
@@ -887,15 +1195,30 @@ export default function Home() {
             {students.length === 0 ? <p className="muted">{t.noStudents}</p> : <div className="data-list">{students.map((student) => <article className="data-row" key={student.id}><div><strong>{student.fullName}</strong><small>{student.username} · {t.mosqueId}: {student.mosqueId ?? t.unassigned}</small></div><div className="row-actions"><button type="button" className="secondary-button" onClick={() => void navigator.clipboard.writeText(student.mosqueId ?? "")}>{t.copyMosqueId}</button><span>{student.isActive === false ? t.archived : t.active}</span>{user.role === "SUPER_ADMIN" && <button type="button" className="secondary-button" onClick={() => setPasswordUser(student)}>{t.changePassword}</button>}</div></article>)}</div>}
           </section>}
           {section === "lessons" && <section className="data-section">
-            <div className="section-heading"><h2>{t.lessons}</h2><button className="primary-button" onClick={() => setShowLessonForm(true)}>{t.createLesson}</button></div>
-            {lessons.length === 0 ? <p className="muted">{t.noLessons}</p> : <div className="data-list">{lessons.map((lesson) => <article className="data-row" key={lesson.id}><div><strong>{locale === "ar" ? lesson.titleAr : lesson.titleEn}</strong><small>{lesson.weekOf ? `${t.weekOf}: ${lesson.weekOf.slice(0, 10)}` : t.announcements}</small></div><span>{t.published}</span></article>)}</div>}
+            <div className="section-heading"><h2>{t.lessons}</h2>{user.role !== "STUDENT" && <button className="primary-button" onClick={() => setShowLessonForm(true)}>{t.createLesson}</button>}</div>
+            {lessons.length === 0 ? <p className="muted">{t.noLessons}</p> : <div className="data-list">{lessons.map((lesson) => <article className="data-row lesson-row" key={lesson.id}>
+              <div><strong>{locale === "ar" ? lesson.titleAr : lesson.titleEn}</strong><small>{lesson.weekOf ? `${t.weekOf}: ${lesson.weekOf.slice(0, 10)}` : t.announcements}</small></div>
+              <div className="row-actions">
+                {lesson.videoStorageKey && <button type="button" className="secondary-button" onClick={() => void playLessonVideo(lesson)}>{t.playLesson}</button>}
+                {user.role === "STUDENT" ? <>
+                  <button type="button" className={`secondary-button ${lesson.progress?.[0]?.isCompleted ? "completed-button" : ""}`} onClick={() => void completeLesson(lesson)} disabled={Boolean(lesson.progress?.[0]?.isCompleted)}>{lesson.progress?.[0]?.isCompleted ? `✓ ${t.completed}` : t.completeLesson}</button>
+                  {recordingLessonId !== lesson.id
+                    ? <button type="button" className="secondary-button" onClick={() => void startLessonRecording(lesson.id)}>{t.recordAudio} 🎙️</button>
+                    : recording
+                      ? <button type="button" className="secondary-button" onClick={stopLessonRecording}>{t.stopRecording}</button>
+                      : recordedAudio && <button type="button" className="secondary-button" onClick={() => void submitLessonRecording()} disabled={busy}>{t.sendToSupervisor}</button>}
+                </> : <button type="button" className="secondary-button" onClick={() => void openLessonSubmissions(lesson)}>{t.lessonSubmissions}</button>}
+                <span>{t.published}</span>
+              </div>
+            </article>)}</div>}
+            {recordedAudioUrl && <div className="recording-preview"><strong>{t.listenRecording}</strong><audio controls src={recordedAudioUrl} /></div>}
           </section>}
           {section === "attendance" && <section className="data-section">
             <div className="section-heading"><h2>{t.attendance}</h2>{user.role === "SUPERVISOR" && <button className="primary-button" onClick={() => void takeAttendance()}>{t.takeAttendance}</button>}</div>
             {attendance.length === 0 ? <p className="muted">{t.noAttendance}</p> : <div className="data-list">{attendance.map((item) => <article className="data-row" key={item.id}><div><strong>{item.student.fullName}</strong><small>{locale === "ar" ? item.circle.nameAr : item.circle.nameEn} · {item.sessionDate.slice(0, 10)}</small></div><span>{item.status}</span></article>)}</div>}
           </section>}
           {section === "announcements" && <section className="data-section">
-            <div className="section-heading"><h2>{t.announcements}</h2><button className="primary-button" onClick={() => setShowAnnouncementForm(true)}>{t.createAnnouncement}</button></div>
+            <div className="section-heading"><h2>{t.announcements}</h2>{user.role !== "STUDENT" && <button className="primary-button" onClick={() => setShowAnnouncementForm(true)}>{t.createAnnouncement}</button>}</div>
             {announcements.length === 0 ? <p className="muted">{t.noAnnouncements}</p> : <div className="data-list">{announcements.map((item) => <article className="data-row" key={item.id}><div><strong>{locale === "ar" ? item.titleAr : item.titleEn}</strong><small>{locale === "ar" ? item.bodyAr : item.bodyEn}</small></div></article>)}</div>}
           </section>}
           {showStudentForm && <div className="modal-backdrop" role="presentation"><form className="student-form" onSubmit={createStudent}>
@@ -993,6 +1316,29 @@ export default function Home() {
             <label>{t.newPassword}<span className="password-field"><input name="password" type="password" required minLength={10} autoComplete="new-password" /><button type="button" className="password-toggle" aria-label={t.showPassword} onClick={(event) => { const input = event.currentTarget.previousElementSibling as HTMLInputElement | null; if (input) input.type = input.type === "password" ? "text" : "password"; }}>{t.showPassword}</button></span></label>
             <div className="form-actions"><button type="button" className="secondary-button" onClick={() => setPasswordUser(null)}>{t.cancel}</button><button className="primary-button" disabled={busy}>{t.savePassword}</button></div>
           </form></div>}
+          {activeSubmissionLesson && <div className="modal-backdrop" role="presentation"><section className="student-form submissions-modal">
+            <h2>{t.lessonSubmissions} · {locale === "ar" ? activeSubmissionLesson.titleAr : activeSubmissionLesson.titleEn}</h2>
+            <div className="data-list">
+              {students.map((student) => {
+                const progress = lessonProgress.find((item) => item.student.id === student.id);
+                const audio = lessonSubmissions.find((item) => item.student.id === student.id);
+                return <article className="data-row submission-review-row" key={student.id}>
+                  <div><strong>{student.fullName}</strong><small>{progress?.isCompleted ? t.completed : t.notCompleted}</small></div>
+                  {audio && (submissionAudioUrls[audio.id]
+                    ? <audio controls src={submissionAudioUrls[audio.id]} />
+                    : <button type="button" className="secondary-button" onClick={() => void loadSubmissionAudio(audio)}>{t.audioSubmission}</button>)}
+                </article>;
+              })}
+              {students.length === 0 && <p className="muted">{t.noStudents}</p>}
+              {students.length > 0 && lessonSubmissions.length === 0 && !lessonProgress.length && <p className="muted">{t.noSubmissionsForLesson}</p>}
+            </div>
+            <div className="form-actions"><button type="button" className="secondary-button" onClick={() => setActiveSubmissionLesson(null)}>{t.close}</button></div>
+          </section></div>}
+          {lessonVideo && <div className="modal-backdrop" role="presentation"><section className="student-form video-modal">
+            <h2>{lessonVideo.title}</h2>
+            <video controls autoPlay playsInline src={lessonVideo.url} />
+            <div className="form-actions"><button type="button" className="secondary-button" onClick={() => setLessonVideo(null)}>{t.closePlayer}</button></div>
+          </section></div>}
           <div className="mobile-nav">{nav.map((item, index) => <button type="button" data-tour={item.id === "lessons" ? "lessons" : item.id === "attendance" ? "practice" : item.id === "announcements" ? "announcements" : undefined} aria-label={item.label} className={section === item.id ? "mobile-active" : ""} key={item.id} onClick={() => setSection(item.id)}>{["⌂", "۞", "◷", "♙", "▤", "✓", "◉", "⚙"][index]}</button>)}</div>
         </div>
       </section>

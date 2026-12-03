@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:adhan/adhan.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:intl/intl.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:showcaseview/showcaseview.dart';
@@ -11,6 +14,7 @@ import 'package:timezone/timezone.dart' as timezone;
 import 'package:url_launcher/url_launcher.dart';
 import 'l10n/app_localizations.dart';
 import 'core/design_tokens.dart';
+import 'core/api_client.dart';
 import 'core/prayer_city.dart';
 import 'core/prayer_notifications.dart';
 import 'core/providers.dart';
@@ -22,6 +26,7 @@ import 'features/practice/presentation/practice_screen.dart';
 import 'features/practice/presentation/submission_review_screen.dart';
 
 void main() => runApp(const ProviderScope(child: AlMaherApp()));
+const _prayerPermissions = MethodChannel('al_maher/prayer_permissions');
 
 class AlMaherApp extends ConsumerStatefulWidget {
   const AlMaherApp({super.key});
@@ -61,7 +66,8 @@ class _AlMaherAppState extends ConsumerState<AlMaherApp> {
       final latest = response['latestVersion'] as String;
       if (_compareVersions(installed.version, latest) >= 0 || !mounted) return;
       final downloadUrl = response['downloadUrl'] as String? ?? '';
-      final forceUpdate = response['forceUpdate'] as bool;
+      final requestedForceUpdate = response['forceUpdate'] as bool;
+      final forceUpdate = requestedForceUpdate && downloadUrl.isNotEmpty;
       if (!mounted) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -75,7 +81,13 @@ class _AlMaherAppState extends ConsumerState<AlMaherApp> {
             canPop: !forceUpdate,
             child: AlertDialog(
               title: Text(strings.versionUpdateTitle),
-              content: Text(forceUpdate ? strings.forceUpdateBody : strings.versionUpdateBody),
+              content: Text(
+                requestedForceUpdate && downloadUrl.isEmpty
+                    ? strings.updateUnavailable
+                    : forceUpdate
+                        ? strings.forceUpdateBody
+                        : strings.versionUpdateBody,
+              ),
               actions: [
                 if (!forceUpdate)
                   TextButton(
@@ -85,7 +97,10 @@ class _AlMaherAppState extends ConsumerState<AlMaherApp> {
                 FilledButton(
                   onPressed: downloadUrl.isEmpty
                       ? null
-                      : () => launchUrl(Uri.parse(downloadUrl), mode: LaunchMode.externalApplication),
+                      : () async => launchUrl(
+                            Uri.parse(downloadUrl),
+                            mode: LaunchMode.externalApplication,
+                          ),
                   child: Text(downloadUrl.isEmpty ? strings.updateUnavailable : strings.updateNow),
                 ),
               ],
@@ -116,6 +131,7 @@ class _AlMaherAppState extends ConsumerState<AlMaherApp> {
     final themeMode = ref.watch(themeModeProvider);
     final authUser = ref.watch(authUserProvider);
     final authLoading = ref.watch(authLoadingProvider);
+    final guestMode = ref.watch(guestModeProvider);
     return MaterialApp(
       navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
@@ -143,7 +159,7 @@ class _AlMaherAppState extends ConsumerState<AlMaherApp> {
       ),
       home: authLoading
           ? const _SplashScreen()
-          : authUser == null
+          : authUser == null && !guestMode
               ? const LoginScreen()
               : const HomeScreen(),
     );
@@ -166,10 +182,16 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObserver {
   Timer? _timer;
+  Timer? _rescheduleTimer;
   DateTime _now = DateTime.now();
   int _selectedIndex = 0;
+  final AudioPlayer _previewPlayer = AudioPlayer();
+  bool _exactAlarmsAllowed = false;
+  bool _batteryOptimizationIgnored = false;
+  bool _notificationsAllowed = false;
+  String _adhanVoice = 'haram';
   Map<String, String> _prayerSounds = {
     for (var index = 0; index < 5; index++) '$index': 'TONE',
   };
@@ -182,13 +204,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     ShowcaseView.register(
       onFinish: _markTourSeen,
       onDismiss: (_) => _markTourSeen(),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_showTourIfNeeded()));
     unawaited(_restorePrayerSettings());
-    _wisdom = ref.read(apiClientProvider).getWisdom();
+    unawaited(_refreshAndroidPermissions());
+    _wisdom = ref.read(apiClientProvider).getWisdom(
+      publicOnly: ref.read(guestModeProvider),
+    );
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
         setState(() => _now = timezone.TZDateTime.now(
@@ -196,6 +222,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ));
       }
     });
+    _rescheduleTimer = Timer.periodic(const Duration(hours: 6), (_) {
+      unawaited(_reschedulePrayerAlerts());
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshAndroidPermissions());
+      unawaited(_reschedulePrayerAlerts());
+    }
+  }
+
+  Future<void> _reschedulePrayerAlerts() async {
+    try {
+      await PrayerNotificationService.instance.scheduleNextSevenDays(
+        city: ref.read(prayerCityProvider),
+        prayerSounds: _prayerSounds,
+        adhanVoice: _adhanVoice,
+        isArabic: ref.read(localeProvider).languageCode == 'ar',
+      );
+    } catch (error) {
+      debugPrint('Prayer alerts could not be refreshed: $error');
+    }
   }
 
   Future<void> _markTourSeen() async {
@@ -236,6 +286,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         orElse: () => PrayerCity.damascus,
       );
       final savedSounds = await ref.read(apiClientProvider).readLocalSetting('prayer.sounds');
+      final savedVoice = await ref.read(apiClientProvider).readLocalSetting('prayer.voice');
       final Map<String, String> sounds;
       if (savedSounds != null) {
         final decoded = jsonDecode(savedSounds);
@@ -262,11 +313,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ref.read(prayerCityProvider.notifier).state = city;
       setState(() {
         _prayerSounds = sounds;
+        if (savedVoice != null && {'haram', 'nabawi', 'aqsa', 'basit'}.contains(savedVoice)) {
+          _adhanVoice = savedVoice;
+        }
         _now = timezone.TZDateTime.now(timezone.getLocation('Asia/Damascus'));
       });
       await PrayerNotificationService.instance.scheduleNextSevenDays(
         city: city,
         prayerSounds: sounds,
+        adhanVoice: _adhanVoice,
         isArabic: ref.read(localeProvider).languageCode == 'ar',
       );
     } catch (error) {
@@ -274,9 +329,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
+  Future<void> _refreshAndroidPermissions() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final exact = await _prayerPermissions.invokeMethod<bool>('exactAlarmsAllowed') ?? false;
+      final battery = await _prayerPermissions.invokeMethod<bool>('batteryOptimizationIgnored') ?? false;
+      if (mounted) {
+        setState(() {
+          _exactAlarmsAllowed = exact;
+          _batteryOptimizationIgnored = battery;
+        });
+      }
+    } on PlatformException catch (error) {
+      debugPrint('Could not read Android prayer permissions: ${error.message}');
+    } on MissingPluginException catch (error) {
+      debugPrint('Android prayer permission bridge is unavailable: $error');
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _rescheduleTimer?.cancel();
+    unawaited(_previewPlayer.dispose());
     ShowcaseView.get().unregister();
     super.dispose();
   }
@@ -323,11 +399,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   String _formatTime(DateTime time, Locale locale) =>
-      DateFormat.Hm(locale.toLanguageTag()).format(time);
+      DateFormat.jm(locale.toLanguageTag()).format(time);
 
   Future<void> _showPrayerSettings(AppLocalizations strings, bool isArabic) async {
     var city = ref.read(prayerCityProvider);
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await _refreshAndroidPermissions();
+    }
+    if (!mounted) return;
     final sounds = Map<String, String>.from(_prayerSounds);
+    var voice = _adhanVoice;
+    var notificationsAllowed = _notificationsAllowed;
+    var exactAlarmsAllowed = _exactAlarmsAllowed;
+    var batteryOptimizationIgnored = _batteryOptimizationIgnored;
     final prayerLabels = isArabic
         ? ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء']
         : ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
@@ -337,26 +421,108 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         builder: (context, updateDialog) => AlertDialog(
           title: Text(strings.prayerAlerts),
           content: SizedBox(
-            width: 360,
-            height: 440,
+            width: 400,
+            height: 600,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                DropdownButtonFormField<PrayerCity>(
-                  initialValue: city,
-                  decoration: InputDecoration(labelText: strings.selectCity),
-                  items: PrayerCity.values
-                      .map((option) => DropdownMenuItem(
-                            value: option,
-                            child: Text(option.label(isArabic)),
-                          ))
-                      .toList(),
-                  onChanged: (value) {
-                    if (value != null) updateDialog(() => city = value);
-                  },
-                ),
-                const SizedBox(height: 12),
+                  DropdownButtonFormField<PrayerCity>(
+                    initialValue: city,
+                    decoration: InputDecoration(labelText: strings.selectCity),
+                    items: PrayerCity.values
+                        .map((option) => DropdownMenuItem(
+                              value: option,
+                              child: Text(option.label(isArabic)),
+                            ))
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) updateDialog(() => city = value);
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    initialValue: voice,
+                    decoration: InputDecoration(labelText: strings.prayerMuezzin),
+                    items: [
+                      DropdownMenuItem(value: 'haram', child: Text(strings.voiceMakkah)),
+                      DropdownMenuItem(value: 'nabawi', child: Text(strings.voiceNabawi)),
+                      DropdownMenuItem(value: 'aqsa', child: Text(strings.voiceAqsa)),
+                      DropdownMenuItem(value: 'basit', child: Text(strings.voiceAbdulBasit)),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) updateDialog(() => voice = value);
+                    },
+                  ),
+                  TextButton.icon(
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      try {
+                        await _previewPlayer.setAsset('assets/audio/adhan.mp3');
+                        await _previewPlayer.play();
+                      } catch (error) {
+                        messenger.showSnackBar(SnackBar(content: Text(error.toString())));
+                      }
+                    },
+                    icon: const Icon(Icons.play_arrow),
+                    label: Text(strings.previewAdhan),
+                  ),
+                  Text(strings.prayerSoundSampleNotice, style: Theme.of(context).textTheme.bodySmall),
+                  if (defaultTargetPlatform == TargetPlatform.android) ...[
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(strings.notificationPermission),
+                      subtitle: Text(notificationsAllowed ? strings.permissionGranted : strings.permissionRequired),
+                      trailing: TextButton(
+                        onPressed: () async {
+                          final allowed = await PrayerNotificationService.instance.requestNotificationsPermission();
+                          updateDialog(() => notificationsAllowed = allowed);
+                          if (mounted) setState(() => _notificationsAllowed = allowed);
+                        },
+                        child: Text(strings.requestPermission),
+                      ),
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(strings.exactAlarmPermission),
+                      subtitle: Text(exactAlarmsAllowed ? strings.permissionGranted : strings.permissionRequired),
+                      trailing: TextButton(
+                        onPressed: () async {
+                          await _prayerPermissions.invokeMethod<void>('requestExactAlarmPermission');
+                          await _refreshAndroidPermissions();
+                          updateDialog(() => exactAlarmsAllowed = _exactAlarmsAllowed);
+                        },
+                        child: Text(strings.requestPermission),
+                      ),
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(strings.batteryOptimizationPermission),
+                      subtitle: Text(batteryOptimizationIgnored ? strings.permissionGranted : strings.permissionRequired),
+                      trailing: TextButton(
+                        onPressed: () async {
+                          await _prayerPermissions.invokeMethod<void>('requestBatteryOptimizationExemption');
+                          await _refreshAndroidPermissions();
+                          updateDialog(() => batteryOptimizationIgnored = _batteryOptimizationIgnored);
+                        },
+                        child: Text(strings.requestPermission),
+                      ),
+                    ),
+                  ],
+                  Row(
+                    children: [
+                      Expanded(child: TextButton(onPressed: () => updateDialog(() {
+                        for (var index = 0; index < prayerLabels.length; index++) {
+                          sounds['$index'] = 'ADHAN';
+                        }
+                      }), child: Text(strings.enableAllPrayers))),
+                      Expanded(child: TextButton(onPressed: () => updateDialog(() {
+                        for (var index = 0; index < prayerLabels.length; index++) {
+                          sounds['$index'] = 'NONE';
+                        }
+                      }), child: Text(strings.disableAllPrayers))),
+                    ],
+                  ),
                   for (var index = 0; index < prayerLabels.length; index++)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -384,7 +550,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: Text(isArabic ? 'إلغاء' : 'Cancel'),
+              child: Text(strings.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
@@ -401,11 +567,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             'prayer.sounds',
             jsonEncode(sounds),
           );
+      await ref.read(apiClientProvider).writeLocalSetting('prayer.voice', voice);
       ref.read(prayerCityProvider.notifier).state = city;
-      setState(() => _prayerSounds = sounds);
+      setState(() {
+        _prayerSounds = sounds;
+        _adhanVoice = voice;
+      });
       await PrayerNotificationService.instance.scheduleNextSevenDays(
         city: city,
         prayerSounds: sounds,
+        adhanVoice: voice,
         isArabic: isArabic,
       );
     } catch (error) {
@@ -422,6 +593,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final strings = AppLocalizations.of(context)!;
     final locale = ref.watch(localeProvider);
     final isArabic = locale.languageCode == 'ar';
+    final isGuest = ref.watch(guestModeProvider);
     final times = _prayerTimes;
     final remaining = _nextPrayerTime.difference(_now);
     final labels = isArabic
@@ -433,27 +605,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ];
     final user = ref.watch(authUserProvider) ?? {};
     final isSupervisor = user['role'] == 'SUPERVISOR';
-    final pages = <Widget>[
-      _homePage(strings, locale, prayerLabels, remaining),
-      const LessonsScreen(),
-      isSupervisor ? const AttendanceScreen() : const PracticeScreen(),
-      if (isSupervisor) const SubmissionReviewScreen(),
-      const AnnouncementsScreen(),
-    ];
-    final navLabels = <String>[
-      strings.home,
-      strings.lessons,
-      isSupervisor ? strings.attendance : strings.practice,
-      if (isSupervisor) strings.submissions,
-      strings.announcements,
-    ];
-    final navIcons = <IconData>[
-      Icons.home_outlined,
-      Icons.menu_book_outlined,
-      isSupervisor ? Icons.checklist : Icons.mic_none,
-      if (isSupervisor) Icons.headphones_outlined,
-      Icons.campaign_outlined,
-    ];
+    final pages = isGuest
+        ? <Widget>[
+            _homePage(strings, locale, prayerLabels, remaining, isGuest),
+            const AnnouncementsScreen(publicOnly: true),
+          ]
+        : <Widget>[
+            _homePage(strings, locale, prayerLabels, remaining, isGuest),
+            const LessonsScreen(),
+            isSupervisor ? const AttendanceScreen() : const PracticeScreen(),
+            if (isSupervisor) const SubmissionReviewScreen(),
+            const AnnouncementsScreen(),
+          ];
+    final navLabels = isGuest
+        ? <String>[strings.home, strings.announcements]
+        : <String>[
+            strings.home,
+            strings.lessons,
+            isSupervisor ? strings.attendance : strings.practice,
+            if (isSupervisor) strings.submissions,
+            strings.announcements,
+          ];
+    final navIcons = isGuest
+        ? <IconData>[Icons.home_outlined, Icons.campaign_outlined]
+        : <IconData>[
+            Icons.home_outlined,
+            Icons.menu_book_outlined,
+            isSupervisor ? Icons.checklist : Icons.mic_none,
+            if (isSupervisor) Icons.headphones_outlined,
+            Icons.campaign_outlined,
+          ];
     Widget navigationIcon(int index) {
       final icon = Icon(navIcons[index]);
       if (index == 1) {
@@ -512,14 +693,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               onPressed: _startTour,
               icon: const Icon(Icons.help_outline),
             ),
-            IconButton(
-              tooltip: strings.logout,
-              onPressed: () async {
-                await ref.read(apiClientProvider).logout();
-                if (mounted) ref.read(authUserProvider.notifier).state = null;
-              },
-              icon: const Icon(Icons.logout),
-            ),
+            if (isGuest)
+              IconButton(
+                tooltip: strings.signInToAccount,
+                onPressed: () => ref.read(guestModeProvider.notifier).state = false,
+                icon: const Icon(Icons.login),
+              )
+            else
+              IconButton(
+                tooltip: strings.logout,
+                onPressed: () async {
+                  await ref.read(apiClientProvider).logout();
+                  if (mounted) {
+                    ref.read(authUserProvider.notifier).state = null;
+                    ref.read(guestModeProvider.notifier).state = false;
+                  }
+                },
+                icon: const Icon(Icons.logout),
+              ),
           ],
         ),
         body: IndexedStack(index: _selectedIndex, children: pages),
@@ -542,6 +733,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     Locale locale,
     List<(String, DateTime)> prayerLabels,
     Duration remaining,
+    bool isGuest,
   ) {
     final isArabic = locale.languageCode == 'ar';
     return ListView(
@@ -596,6 +788,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
         const SizedBox(height: 20),
         Text(strings.greeting, style: Theme.of(context).textTheme.headlineSmall),
+        if (isGuest) ...[
+          const SizedBox(height: 12),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.menu_book_outlined, color: gold),
+              title: Text(strings.publicReading),
+              subtitle: Text(strings.openPublicWebsite),
+              trailing: const Icon(Icons.open_in_new),
+              onTap: () async {
+                final uri = Uri.parse(publicWebUrl);
+                if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(strings.openPublicWebsite)),
+                  );
+                }
+              },
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         FutureBuilder<Map<String, dynamic>>(
           future: _wisdom,

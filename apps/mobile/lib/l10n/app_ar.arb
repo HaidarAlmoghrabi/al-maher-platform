@@ -64,4 +64,23 @@
   "forceUpdateBody": "يرجى تحديث تطبيق الماهر للمتابعة.",
   "updateNow": "تنزيل التحديث",
   "updateUnavailable": "رابط التحديث غير مُعدّ. يرجى التواصل مع الإدارة."
+  ,"enableAllPrayers": "تفعيل جميع الصلوات"
+  ,"disableAllPrayers": "إيقاف جميع الصلوات"
+  ,"previewAdhan": "معاينة الصوت"
+  ,"exactAlarmPermission": "السماح بالمنبهات الدقيقة"
+  ,"batteryOptimizationPermission": "استثناء التطبيق من توفير البطارية"
+  ,"permissionGranted": "مفعّل"
+  ,"permissionRequired": "يتطلب إذناً"
+  ,"requestPermission": "فتح إعدادات الإذن"
+  ,"voiceMakkah": "الحرم المكي"
+  ,"voiceNabawi": "المسجد النبوي"
+  ,"voiceAqsa": "المسجد الأقصى"
+  ,"voiceAbdulBasit": "عبد الباسط"
+  ,"prayerSoundSampleNotice": "الصوت المرفق عينة مؤقتة؛ يلزم استبداله بتسجيل أذان مرخّص قبل النشر."
+  ,"continueAsGuest": "متابعة كزائر"
+  ,"signInToAccount": "تسجيل الدخول إلى الحساب"
+  ,"publicReading": "قراءة القرآن"
+  ,"openPublicWebsite": "فتح التصفح العام"
+  ,"prayerMuezzin": "اختيار المؤذن"
+  ,"notificationPermission": "إذن الإشعارات"
 }

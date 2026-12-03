@@ -206,4 +206,63 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get updateUnavailable =>
       'رابط التحديث غير مُعدّ. يرجى التواصل مع الإدارة.';
+
+  @override
+  String get enableAllPrayers => 'تفعيل جميع الصلوات';
+
+  @override
+  String get disableAllPrayers => 'إيقاف جميع الصلوات';
+
+  @override
+  String get previewAdhan => 'معاينة الصوت';
+
+  @override
+  String get exactAlarmPermission => 'السماح بالمنبهات الدقيقة';
+
+  @override
+  String get batteryOptimizationPermission =>
+      'استثناء التطبيق من توفير البطارية';
+
+  @override
+  String get permissionGranted => 'مفعّل';
+
+  @override
+  String get permissionRequired => 'يتطلب إذناً';
+
+  @override
+  String get requestPermission => 'فتح إعدادات الإذن';
+
+  @override
+  String get voiceMakkah => 'الحرم المكي';
+
+  @override
+  String get voiceNabawi => 'المسجد النبوي';
+
+  @override
+  String get voiceAqsa => 'المسجد الأقصى';
+
+  @override
+  String get voiceAbdulBasit => 'عبد الباسط';
+
+  @override
+  String get prayerSoundSampleNotice =>
+      'الصوت المرفق عينة مؤقتة؛ يلزم استبداله بتسجيل أذان مرخّص قبل النشر.';
+
+  @override
+  String get continueAsGuest => 'متابعة كزائر';
+
+  @override
+  String get signInToAccount => 'تسجيل الدخول إلى الحساب';
+
+  @override
+  String get publicReading => 'قراءة القرآن';
+
+  @override
+  String get openPublicWebsite => 'فتح التصفح العام';
+
+  @override
+  String get prayerMuezzin => 'اختيار المؤذن';
+
+  @override
+  String get notificationPermission => 'إذن الإشعارات';
 }

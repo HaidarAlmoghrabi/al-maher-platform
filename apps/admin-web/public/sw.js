@@ -1,5 +1,9 @@
-const CACHE_NAME = "al-maher-shell-v1";
-const SHELL_URLS = ["/", "/download", "/manifest.json", "/logo.png"];
+const CACHE_NAME = "al-maher-shell-v2";
+const SHELL_URLS = [
+  "/", "/download", "/manifest.json", "/logo.png", "/icon-192.png", "/icon-512.png", "/audio/adhan.mp3",
+  "/audio/adhan_haram.mp3", "/audio/adhan_nabawi.mp3", "/audio/adhan_aqsa.mp3",
+  "/audio/adhan_basit.mp3", "/audio/tone.mp3",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -24,13 +28,26 @@ self.addEventListener("message", (event) => {
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (request.method !== "GET") return;
+  if (/^server\d+\.mp3quran\.net$/.test(url.hostname)) {
+    event.respondWith(caches.open("al-maher-quran-v1").then(async (cache) => {
+      const cached = await cache.match(request);
+      return cached ?? fetch(request);
+    }));
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
   if (request.mode === "navigate") {
-    event.respondWith(fetch(request).then((response) => {
-      const copy = response.clone();
-      void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+    event.respondWith(fetch(request, { cache: "no-store" }).then(async (response) => {
+      if (response.status === 404) {
+        return (await caches.match("/")) ?? response;
+      }
+      if (response.ok) {
+        const copy = response.clone();
+        void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+      }
       return response;
-    }).catch(async () => (await caches.match(request)) ?? (await caches.match("/")) ?? (await caches.match("/download"))));
+    }).catch(async () => (await caches.match(request)) ?? (await caches.match("/"))));
     return;
   }
   if (url.pathname.startsWith("/_next/static/") || SHELL_URLS.includes(url.pathname)) {

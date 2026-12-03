@@ -7,6 +7,10 @@ const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
   defaultValue: 'http://10.0.2.2:4000',
 );
+const publicWebUrl = String.fromEnvironment(
+  'PUBLIC_WEB_URL',
+  defaultValue: 'https://al-maher-web.onrender.com',
+);
 
 class ApiClient {
   ApiClient()
@@ -137,8 +141,10 @@ class ApiClient {
   Future<void> writeLocalSetting(String key, String value) =>
       _storage.write(key: 'settings.$key', value: value);
 
-  Future<Map<String, dynamic>> getWisdom() async =>
-      (await _dio.get<Map<String, dynamic>>('/wisdom/today')).data ??
+  Future<Map<String, dynamic>> getWisdom({bool publicOnly = false}) async =>
+      (await _dio.get<Map<String, dynamic>>(
+        publicOnly ? '/public/wisdom/today' : '/wisdom/today',
+      )).data ??
       <String, dynamic>{};
 
   Future<Map<String, dynamic>> getAppVersion() async {
@@ -156,8 +162,10 @@ class ApiClient {
   Future<List<Map<String, dynamic>>> getStudents() async =>
       _items(await _dio.get<Map<String, dynamic>>('/users'));
 
-  Future<List<Map<String, dynamic>>> getAnnouncements() async =>
-      _items(await _dio.get<Map<String, dynamic>>('/announcements'));
+  Future<List<Map<String, dynamic>>> getAnnouncements({bool publicOnly = false}) async =>
+      _items(await _dio.get<Map<String, dynamic>>(
+        publicOnly ? '/public/announcements' : '/announcements',
+      ));
 
   Future<List<Map<String, dynamic>>> getSubmissions() async =>
       _items(await _dio.get<Map<String, dynamic>>('/submissions'));

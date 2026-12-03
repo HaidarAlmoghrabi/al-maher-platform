@@ -104,12 +104,21 @@ app.use(cors({
 }));
 app.use(express.json({ limit: "1mb" }));
 export function configureRateLimiting(): void {
+  if (rateLimitingConfigured) return;
+  rateLimitingConfigured = true;
   app.use("/auth/login", rateLimit({
     windowMs: 15 * 60_000,
     limit: 10,
     standardHeaders: true,
     legacyHeaders: false,
     store: createLimiterStore("login"),
+  }));
+  app.use("/api/auth/student-login", rateLimit({
+    windowMs: 15 * 60_000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    store: createLimiterStore("student-login"),
   }));
   app.use("/auth/refresh", rateLimit({
     windowMs: 60_000,
@@ -119,6 +128,8 @@ export function configureRateLimiting(): void {
     store: createLimiterStore("refresh"),
   }));
 }
+let rateLimitingConfigured = false;
+configureRateLimiting();
 
 const asyncRoute = (handler: (req: Request, res: Response) => Promise<unknown>) =>
   (req: Request, res: Response, next: NextFunction) => { void handler(req, res).catch(next); };
@@ -148,6 +159,9 @@ const openApi = {
     "/api/app-version": { get: { summary: "Get the latest mobile app release", responses: { "200": { description: "Version policy and download URL" } } } },
     "/auth/login": { post: { summary: "Login using username and password", responses: { "200": { description: "JWT access token" } } } },
     "/api/auth/student-login": { post: { summary: "Student login using full name and mosque ID", responses: { "200": { description: "JWT and student profile" } } } },
+    "/public/lessons": { get: { summary: "List published lessons addressed to all students", responses: { "200": { description: "Paginated public lessons" } } } },
+    "/public/announcements": { get: { summary: "List public announcements", responses: { "200": { description: "Paginated public announcements" } } } },
+    "/public/wisdom/today": { get: { summary: "Get today's public wisdom", responses: { "200": { description: "Daily wisdom or null" } } } },
     "/auth/refresh": { post: { summary: "Rotate refresh token and issue new access token", responses: { "200": { description: "Token pair" } } } },
     "/auth/logout": { post: { summary: "Revoke a refresh token", security: [{ bearerAuth: [] }], responses: { "204": { description: "Session revoked" } } } },
     "/levels": { get: { summary: "List levels", security: [{ bearerAuth: [] }], responses: { "200": { description: "Paginated levels" } } }, post: { summary: "Create a level (admin)", security: [{ bearerAuth: [] }], responses: { "201": { description: "Created" } } } },
@@ -158,6 +172,9 @@ const openApi = {
     "/users/{id}/status": { patch: { summary: "Enable or disable a supervisor account (admin)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Updated" } } } },
     "/users/{id}/password": { patch: { summary: "Change a lower-level account password (super admin)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Password changed" } } } },
     "/lessons": { get: { summary: "List lessons with pagination", security: [{ bearerAuth: [] }], responses: { "200": { description: "Lessons" } } } },
+    "/lessons/{id}/complete": { post: { summary: "Mark a published lesson as read (student)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Progress saved" }, "403": { description: "Student role required" } } } },
+    "/lessons/{id}/audio": { post: { summary: "Attach a student's uploaded lesson recording", security: [{ bearerAuth: [] }], responses: { "201": { description: "Recording submitted" }, "413": { description: "Recording exceeds 5 MB" } } } },
+    "/lessons/{id}/submissions": { get: { summary: "List completion and audio submissions for a lesson", security: [{ bearerAuth: [] }], responses: { "200": { description: "Lesson submissions" }, "403": { description: "Supervisor or admin role required" } } } },
     "/uploads/presign": { post: { summary: "Create a short-lived media upload URL", security: [{ bearerAuth: [] }], responses: { "200": { description: "Upload key and URL" } } } },
     "/media/playback-url": { get: { summary: "Create a short-lived URL for a visible lesson video", security: [{ bearerAuth: [] }], responses: { "200": { description: "Video URL" } } } },
     "/submissions": { get: { summary: "List audio submissions by role", security: [{ bearerAuth: [] }], responses: { "200": { description: "Paginated submissions" } } }, post: { summary: "Submit recitation audio", security: [{ bearerAuth: [] }], responses: { "201": { description: "Submission created" } } } },
@@ -318,6 +335,36 @@ app.post("/auth/logout", requireAuth, asyncRoute(async (req, res) => {
     return res.status(401).json({ error: "Invalid refresh token" });
   }
   return res.status(204).end();
+}));
+
+app.get("/public/lessons", asyncRoute(async (req, res) => {
+  const p = pagination(req);
+  const where = {
+    status: LessonStatus.PUBLISHED,
+    audience: LessonAudience.ALL_STUDENTS,
+    publishedAt: { not: null, lte: new Date() },
+  };
+  const [items, total] = await Promise.all([
+    prisma.lesson.findMany({ where, skip: p.skip, take: p.take, orderBy: { publishedAt: "desc" } }),
+    prisma.lesson.count({ where }),
+  ]);
+  return res.json({ items, page: p.page, limit: p.limit, total });
+}));
+app.get("/public/announcements", asyncRoute(async (req, res) => {
+  const p = pagination(req);
+  const where = {
+    audience: AnnouncementAudience.ALL_STUDENTS,
+    publishedAt: { not: null, lte: new Date() },
+  };
+  const [items, total] = await Promise.all([
+    prisma.announcement.findMany({ where, skip: p.skip, take: p.take, orderBy: { publishedAt: "desc" } }),
+    prisma.announcement.count({ where }),
+  ]);
+  return res.json({ items, page: p.page, limit: p.limit, total });
+}));
+app.get("/public/wisdom/today", asyncRoute(async (_req, res) => {
+  const today = new Date(new Date().toLocaleDateString("en-CA", { timeZone: config.TZ }) + "T00:00:00.000Z");
+  return res.json(await prisma.dailyWisdom.findUnique({ where: { date: today } }));
 }));
 
 app.use(requireAuth);
@@ -494,23 +541,22 @@ app.patch("/users/:id/status", allowRoles(UserRole.SUPER_ADMIN), asyncRoute(asyn
     data: { isActive: input.isActive },
     select: { id: true, username: true, fullName: true, role: true, isActive: true, circleId: true },
   }));
-  app.patch("/users/:id/profile", allowRoles(UserRole.SUPER_ADMIN, UserRole.SUPERVISOR), asyncRoute(async (req, res) => {
-    const input = z.object({
-      fullName: z.string().min(1).optional(),
-      mosqueId: z.string().trim().min(1).max(32).optional(),
-    }).refine((value) => Object.keys(value).length > 0).parse(req.body);
-    const user = await prisma.user.findUnique({ where: { id: req.params.id } });
-    if (!user) return res.status(404).json({ error: "Student account not found" });
-    if (req.authUser?.role === UserRole.SUPERVISOR) {
-      if (user.role !== UserRole.STUDENT || user.circleId !== req.authUser.circleId) {
-        return res.status(403).json({ error: "Student access denied" });
-      }
-    }
-    return res.json(await prisma.user.update({
-      where: { id: user.id },
-      data: input,
-      select: { id: true, username: true, fullName: true, mosqueId: true, role: true, circleId: true },
-    }));
+}));
+app.patch("/users/:id/profile", allowRoles(UserRole.SUPER_ADMIN, UserRole.SUPERVISOR), asyncRoute(async (req, res) => {
+  const input = z.object({
+    fullName: z.string().min(1).optional(),
+    mosqueId: z.string().trim().min(1).max(32).optional(),
+  }).refine((value) => Object.keys(value).length > 0).parse(req.body);
+  const user = await prisma.user.findUnique({ where: { id: req.params.id } });
+  if (!user) return res.status(404).json({ error: "Student account not found" });
+  if (req.authUser?.role === UserRole.SUPERVISOR &&
+      (user.role !== UserRole.STUDENT || user.circleId !== req.authUser.circleId)) {
+    return res.status(403).json({ error: "Student access denied" });
+  }
+  return res.json(await prisma.user.update({
+    where: { id: user.id },
+    data: input,
+    select: { id: true, username: true, fullName: true, mosqueId: true, role: true, circleId: true },
   }));
 }));
 app.patch("/users/:id/password", allowRoles(UserRole.SUPER_ADMIN), asyncRoute(async (req, res) => {
@@ -537,10 +583,93 @@ app.get("/lessons", asyncRoute(async (req, res) => {
       : { OR: [{ circleId: req.authUser?.circleId ?? undefined }, { audience: LessonAudience.ALL_STUDENTS }] };
   const where = { status: LessonStatus.PUBLISHED, ...circleFilter };
   const [items, total] = await Promise.all([
-    prisma.lesson.findMany({ where, skip: p.skip, take: p.take, orderBy: { publishedAt: "desc" }, include: { circle: true } }),
+    prisma.lesson.findMany({
+      where,
+      skip: p.skip,
+      take: p.take,
+      orderBy: { publishedAt: "desc" },
+      include: { circle: true, progress: { where: { studentId: req.authUser!.id } } },
+    }),
     prisma.lesson.count({ where }),
   ]);
   return res.json({ items, page: p.page, limit: p.limit, total });
+}));
+app.post("/lessons/:id/complete", allowRoles(UserRole.STUDENT), asyncRoute(async (req, res) => {
+  const lesson = await prisma.lesson.findFirst({
+    where: {
+      id: req.params.id,
+      status: LessonStatus.PUBLISHED,
+      OR: [
+        { audience: LessonAudience.ALL_STUDENTS },
+        ...(req.authUser?.circleId ? [{ circleId: req.authUser.circleId }] : []),
+      ],
+    },
+    select: { id: true },
+  });
+  if (!lesson) return res.status(404).json({ error: "Lesson not found" });
+  const completedAt = new Date();
+  return res.json(await prisma.studentLessonProgress.upsert({
+    where: { lessonId_studentId: { lessonId: lesson.id, studentId: req.authUser!.id } },
+    create: { lessonId: lesson.id, studentId: req.authUser!.id, isCompleted: true, completedAt },
+    update: { isCompleted: true, completedAt },
+  }));
+}));
+app.post("/lessons/:id/audio", allowRoles(UserRole.STUDENT), asyncRoute(async (req, res) => {
+  const input = z.object({
+    storageKey: z.string().min(1),
+    durationSeconds: z.number().int().positive().optional(),
+  }).parse(req.body);
+  if (!input.storageKey.startsWith(`uploads/${req.authUser!.id}/`)) {
+    return res.status(403).json({ error: "Upload does not belong to this student" });
+  }
+  const lesson = await prisma.lesson.findFirst({
+    where: {
+      id: req.params.id,
+      status: LessonStatus.PUBLISHED,
+      OR: [
+        { audience: LessonAudience.ALL_STUDENTS },
+        ...(req.authUser?.circleId ? [{ circleId: req.authUser.circleId }] : []),
+      ],
+    },
+    select: { id: true },
+  });
+  if (!lesson) return res.status(404).json({ error: "Lesson not found" });
+  if (!(await objectExists(input.storageKey))) return res.status(400).json({ error: "Uploaded audio object was not found" });
+  const submission = await prisma.audioSubmission.create({
+    data: {
+      lessonId: lesson.id,
+      studentId: req.authUser!.id,
+      storageKey: input.storageKey,
+      durationSeconds: input.durationSeconds,
+      expiresAt: addSixMonths(new Date()),
+    },
+  });
+  return res.status(201).json(submission);
+}));
+app.get("/lessons/:id/submissions", allowRoles(UserRole.SUPER_ADMIN, UserRole.SUPERVISOR), asyncRoute(async (req, res) => {
+  const lesson = await prisma.lesson.findFirst({
+    where: {
+      id: req.params.id,
+      ...(req.authUser?.role === UserRole.SUPERVISOR
+        ? { circle: { supervisorId: req.authUser.id } }
+        : {}),
+    },
+    select: { id: true },
+  });
+  if (!lesson) return res.status(404).json({ error: "Lesson not found" });
+  const [progress, submissions] = await Promise.all([
+    prisma.studentLessonProgress.findMany({
+      where: { lessonId: lesson.id },
+      include: { student: { select: { id: true, fullName: true, mosqueId: true } } },
+      orderBy: { completedAt: "desc" },
+    }),
+    prisma.audioSubmission.findMany({
+      where: { lessonId: lesson.id, status: { not: SubmissionStatus.ARCHIVED } },
+      include: { student: { select: { id: true, fullName: true, mosqueId: true } } },
+      orderBy: { submittedAt: "desc" },
+    }),
+  ]);
+  return res.json({ progress, submissions });
 }));
 app.post("/lessons", allowRoles(UserRole.SUPER_ADMIN, UserRole.SUPERVISOR), asyncRoute(async (req, res) => {
   const input = z.object({
@@ -576,6 +705,9 @@ app.post("/uploads/presign", allowRoles(UserRole.SUPER_ADMIN, UserRole.SUPERVISO
   if (req.authUser?.role === UserRole.STUDENT && !input.contentType.startsWith("audio/")) {
     return res.status(403).json({ error: "Students may only upload audio recordings" });
   }
+  if (req.authUser?.role === UserRole.STUDENT && input.contentLength > 5 * 1024 * 1024) {
+    return res.status(413).json({ error: "Student audio recordings cannot exceed 5 MB" });
+  }
   try { return res.json(await createUploadUrl(input.contentType, req.authUser!.id, input.contentLength)); }
   catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : "Invalid upload" }); }
 }));
@@ -598,10 +730,12 @@ app.get("/media/playback-url", asyncRoute(async (req, res) => {
     where: {
       id: input.lessonId,
       status: LessonStatus.PUBLISHED,
+      ...(req.authUser?.role === UserRole.SUPER_ADMIN ? {} : {
       OR: [
         { audience: LessonAudience.ALL_STUDENTS },
         ...(req.authUser?.circleId ? [{ circleId: req.authUser.circleId }] : []),
       ],
+      }),
     },
     select: { videoStorageKey: true },
   });

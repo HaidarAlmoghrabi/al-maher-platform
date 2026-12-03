@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design_tokens.dart';
 import '../../../core/providers.dart';
+import '../../../l10n/app_localizations.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -37,6 +38,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           );
       if (!mounted) return;
       ref.read(authUserProvider.notifier).state = user;
+      ref.read(guestModeProvider.notifier).state = false;
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -48,6 +50,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final locale = ref.watch(localeProvider);
     final isArabic = locale.languageCode == 'ar';
+    final strings = AppLocalizations.of(context)!;
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(
@@ -108,6 +111,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       onPressed: _busy ? null : _submit,
                       child: Text(_busy ? '…' : (isArabic ? 'تسجيل الدخول' : 'Sign in')),
                     ),
+                  ),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => ref.read(guestModeProvider.notifier).state = true,
+                    child: Text(strings.continueAsGuest),
                   ),
                   TextButton(
                     onPressed: () => ref.read(localeProvider.notifier).state =

@@ -83,6 +83,7 @@ model User {
   circle              Circle?              @relation("CircleStudents", fields: [circleId], references: [id], onDelete: Restrict)
   supervisedCircles   Circle[]             @relation("CircleSupervisor")
   authoredLessons     Lesson[]             @relation("LessonCreator")
+  lessonProgress      StudentLessonProgress[]
   audioSubmissions    AudioSubmission[]    @relation("SubmissionStudent")
   reviewedSubmissions AudioSubmission[]    @relation("SubmissionReviewer")
   attendanceRecords   Attendance[]         @relation("AttendanceStudent")
@@ -170,11 +171,28 @@ model Lesson {
   circle      Circle?           @relation(fields: [circleId], references: [id], onDelete: Restrict)
   createdBy   User              @relation("LessonCreator", fields: [createdById], references: [id], onDelete: Restrict)
   submissions AudioSubmission[]
+  progress    StudentLessonProgress[]
 
   @@unique([circleId, weekOf])
   @@index([circleId, status, publishedAt])
   @@index([audience, status, publishedAt])
   @@index([weekOf])
+}
+
+model StudentLessonProgress {
+  id          String   @id @default(uuid()) @db.Uuid
+  lessonId    String   @db.Uuid
+  studentId   String   @db.Uuid
+  isCompleted Boolean  @default(false)
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  lesson  Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([lessonId, studentId])
+  @@index([studentId, completedAt])
 }
 
 model AudioSubmission {

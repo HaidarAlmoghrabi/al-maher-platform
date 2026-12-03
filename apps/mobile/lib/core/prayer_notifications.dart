@@ -22,21 +22,35 @@ class PrayerNotificationService {
       iOS: DarwinInitializationSettings(),
     );
     await _plugin.initialize(settings);
+    _initialized = true;
+  }
+
+  Future<bool> requestNotificationsPermission() async {
     final android = _plugin
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-    await android?.requestNotificationsPermission();
-    await android?.requestExactAlarmsPermission();
-    await _plugin
-        .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()
-        ?.requestPermissions(alert: true, badge: true, sound: true);
-    _initialized = true;
+    if (android != null) {
+      return await android.requestNotificationsPermission() ?? false;
+    }
+    final ios = _plugin
+        .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
+    return await ios?.requestPermissions(alert: true, badge: true, sound: true) ?? false;
+  }
+
+  Future<bool> requestExactAlarmsPermission() async {
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    return await android?.requestExactAlarmsPermission() ?? false;
   }
 
   Future<void> scheduleNextSevenDays({
     required PrayerCity city,
     required Map<String, String> prayerSounds,
+    required String adhanVoice,
     required bool isArabic,
   }) async {
+    if (!{'haram', 'nabawi', 'aqsa', 'basit'}.contains(adhanVoice)) {
+      throw FormatException('Unknown adhan voice: $adhanVoice');
+    }
     await initialize();
     await _plugin.cancelAll();
     final now = timezone.TZDateTime.now(_damascus);
@@ -68,7 +82,7 @@ class PrayerNotificationService {
         if (sound != 'ADHAN' && sound != 'TONE') {
           throw FormatException('Unknown prayer alert sound: $sound');
         }
-        final soundName = sound == 'ADHAN' ? 'adhan' : 'tone';
+        final soundName = sound == 'ADHAN' ? 'adhan_$adhanVoice' : 'tone';
         final time = times[index];
         final scheduled = timezone.TZDateTime(
           _damascus,
@@ -86,14 +100,14 @@ class PrayerNotificationService {
           scheduled,
           NotificationDetails(
             android: AndroidNotificationDetails(
-              'prayer_times_$sound',
+              'prayer_times_${adhanVoice}_$sound',
               isArabic ? 'تنبيهات الصلاة' : 'Prayer times',
               channelDescription: isArabic ? 'تنبيهات محلية لمواقيت الصلاة' : 'Local prayer-time reminders',
               importance: Importance.max,
               priority: Priority.high,
               sound: RawResourceAndroidNotificationSound(soundName),
             ),
-            iOS: DarwinNotificationDetails(sound: '$soundName.mp3'),
+            iOS: DarwinNotificationDetails(sound: sound == 'ADHAN' ? 'adhan.mp3' : 'tone.mp3'),
           ),
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
           uiLocalNotificationDateInterpretation:

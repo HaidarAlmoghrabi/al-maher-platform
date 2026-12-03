@@ -64,4 +64,23 @@
   "forceUpdateBody": "Please update Al-Maher to continue using the app.",
   "updateNow": "Download update",
   "updateUnavailable": "The update link is not configured. Contact the administrator."
+  ,"enableAllPrayers": "Enable all prayers"
+  ,"disableAllPrayers": "Disable all prayers"
+  ,"previewAdhan": "Preview sound"
+  ,"exactAlarmPermission": "Allow exact alarms"
+  ,"batteryOptimizationPermission": "Allow running without battery optimization"
+  ,"permissionGranted": "Allowed"
+  ,"permissionRequired": "Permission required"
+  ,"requestPermission": "Open permission settings"
+  ,"voiceMakkah": "Grand Mosque in Makkah"
+  ,"voiceNabawi": "Prophet's Mosque"
+  ,"voiceAqsa": "Al-Aqsa Mosque"
+  ,"voiceAbdulBasit": "Abdul Basit"
+  ,"prayerSoundSampleNotice": "The bundled audio is a temporary sample; replace it with a licensed adhan recording before release."
+  ,"continueAsGuest": "Continue as guest"
+  ,"signInToAccount": "Sign in to your account"
+  ,"publicReading": "Read the Quran"
+  ,"openPublicWebsite": "Open public website"
+  ,"prayerMuezzin": "Choose muezzin"
+  ,"notificationPermission": "Notification permission"
 }

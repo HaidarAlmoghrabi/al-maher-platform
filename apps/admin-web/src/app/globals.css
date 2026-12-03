@@ -175,6 +175,15 @@ h1 { margin:7px 0; font-size:26px; } .welcome p:last-child { color:var(--muted);
 .student-welcome-card h2 { margin:5px 0; color:var(--gold); }
 .student-welcome-card small { color:var(--muted); }
 .student-avatar { width:54px; height:54px; display:grid; place-items:center; border-radius:50%; background:linear-gradient(135deg,#f3d982,#b68729); color:#18150e; font-size:20px; font-weight:bold; }
+.lesson-row { flex-wrap:wrap; }
+.completed-button { border-color:var(--green); color:var(--green); }
+.recording-preview { display:grid; gap:9px; margin-top:14px; padding:14px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+.recording-preview audio,.submission-review-row audio { width:min(100%,360px); }
+.submissions-modal { max-height:85vh; overflow:auto; width:min(100%,650px); }
+.submissions-modal .section-heading { margin-top:0; }
+.submission-review-row { flex-wrap:wrap; }
+.video-modal { width:min(100%,850px); }
+.video-modal video { width:100%; max-height:65vh; border-radius:12px; background:#000; }
 .student-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
 .student-stats article { display:grid; place-items:center; gap:8px; min-height:100px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
 .student-stats span { color:var(--muted); font-size:12px; }
@@ -189,6 +198,32 @@ h1 { margin:7px 0; font-size:26px; } .welcome p:last-child { color:var(--muted);
 @keyframes cardEnter { from { opacity:0; transform:translateY(26px) scale(.98); } to { opacity:1; transform:none; } }
 @keyframes sectionEnter { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
 @keyframes pulseGold { 50% { box-shadow:0 0 58px #d4af3744; } }
+.public-shell { display:block; min-height:100vh; padding-bottom:30px; }
+.public-header { position:sticky; top:0; z-index:4; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px max(20px,calc((100vw - 1180px)/2)); border-bottom:1px solid var(--border); background:var(--surface); }
+.public-actions { display:flex; align-items:center; gap:8px; }
+.public-content { width:min(100% - 32px,1100px); margin:0 auto; padding:28px 0 50px; }
+.public-tabs { display:flex; flex-wrap:wrap; gap:8px; padding:7px; margin:18px 0 24px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
+.public-tabs button { border:0; border-radius:10px; padding:10px 15px; color:var(--muted); background:transparent; }
+.public-tabs button.active { color:#211b0d; background:var(--gold); }
+.wisdom-card,.prayer-settings-card,.selected-prayers { margin-top:18px; padding:22px; border:1px solid var(--border); border-radius:17px; background:var(--surface); }
+.wisdom-card { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.wisdom-card blockquote { margin:8px 0 0; color:var(--gold); font-size:clamp(17px,2.4vw,24px); line-height:1.8; }
+.wisdom-actions,.settings-bulk,.reciter-controls,.audio-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.calendar-weekday { padding:8px 2px; color:var(--muted); text-align:center; font-size:12px; }
+.selected-prayers h2,.prayer-settings-card h2 { margin:0 0 16px; font-size:17px; color:var(--gold); }
+.prayer-settings-card { display:grid; gap:10px; }
+.setting-row { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:48px; border-bottom:1px solid var(--border); }
+.setting-row select,.reciter-controls select { max-width:100%; min-width:150px; padding:9px 10px; border:1px solid var(--border); border-radius:9px; background:var(--surface2); color:inherit; }
+.setting-row input[type=checkbox] { width:20px; height:20px; accent-color:var(--gold); }
+.reciter-controls { justify-content:space-between; margin:0 0 12px; }
+.reciter-controls label { display:flex; align-items:center; gap:9px; color:var(--muted); }
+.sticky-audio-player { position:sticky; bottom:10px; z-index:3; display:grid; gap:8px; max-width:850px; margin:15px auto 0; padding:12px 16px; border:1px solid var(--gold-soft); border-radius:16px; background:var(--surface); box-shadow:0 8px 32px #0005; }
+.sticky-audio-player>strong { color:var(--gold); font-size:13px; }
+.sticky-audio-player input[type=range] { width:100%; accent-color:var(--gold); }
+.audio-controls { justify-content:center; font-size:11px; color:var(--muted); }
+.audio-controls .primary-button,.audio-controls .secondary-button { padding:7px 10px; }
+.volume-control { display:flex; align-items:center; gap:10px; color:var(--muted); font-size:11px; }
+.volume-control input { width:110px; accent-color:var(--gold); }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; animation-duration:.01ms !important; transition-duration:.01ms !important; } }
 @media(max-width:850px) { .sidebar { width:220px; } .page { padding-inline:24px; } .topbar { padding-inline:24px; } }
 @media(max-width:650px) {
@@ -214,4 +249,24 @@ h1 { margin:7px 0; font-size:26px; } .welcome p:last-child { color:var(--muted);
   .student-stats { grid-template-columns:repeat(3,1fr); }
   .attendance-statuses { justify-content:flex-end; }
   .attendance-row { align-items:flex-start; gap:8px; }
+  .public-header { padding:10px 12px; flex-wrap:wrap; }
+  .public-header .brand { padding:0; gap:7px; }
+  .public-header .brand strong { font-size:12px; }
+  .public-header .brand span { max-width:150px; font-size:9px; }
+  .public-actions { gap:5px; }
+  .public-actions .secondary-button { padding:8px; font-size:10px; }
+  .public-content { width:min(100% - 22px,1100px); padding-top:20px; }
+  .public-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; padding:4px; }
+  .public-tabs button { padding:10px 3px; font-size:11px; }
+  .wisdom-card { align-items:stretch; flex-direction:column; padding:16px; }
+  .wisdom-actions .secondary-button { flex:1; padding-inline:8px; font-size:11px; }
+  .calendar-weekday { font-size:9px; }
+  .month-day { min-width:0; min-height:78px; padding:6px 3px; }
+  .month-day b { font-size:9px; }
+  .reciter-controls { align-items:stretch; flex-direction:column; }
+  .reciter-controls label { justify-content:space-between; }
+  .sticky-audio-player { bottom:4px; margin-inline:5px; padding:10px; }
+  .audio-controls { gap:5px; }
+  .audio-controls .primary-button,.audio-controls .secondary-button { padding:6px 8px; font-size:10px; }
+  .setting-row { flex-wrap:wrap; }
 }

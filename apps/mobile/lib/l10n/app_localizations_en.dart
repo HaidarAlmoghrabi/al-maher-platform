@@ -208,4 +208,63 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get updateUnavailable =>
       'The update link is not configured. Contact the administrator.';
+
+  @override
+  String get enableAllPrayers => 'Enable all prayers';
+
+  @override
+  String get disableAllPrayers => 'Disable all prayers';
+
+  @override
+  String get previewAdhan => 'Preview sound';
+
+  @override
+  String get exactAlarmPermission => 'Allow exact alarms';
+
+  @override
+  String get batteryOptimizationPermission =>
+      'Allow running without battery optimization';
+
+  @override
+  String get permissionGranted => 'Allowed';
+
+  @override
+  String get permissionRequired => 'Permission required';
+
+  @override
+  String get requestPermission => 'Open permission settings';
+
+  @override
+  String get voiceMakkah => 'Grand Mosque in Makkah';
+
+  @override
+  String get voiceNabawi => 'Prophet\'s Mosque';
+
+  @override
+  String get voiceAqsa => 'Al-Aqsa Mosque';
+
+  @override
+  String get voiceAbdulBasit => 'Abdul Basit';
+
+  @override
+  String get prayerSoundSampleNotice =>
+      'The bundled audio is a temporary sample; replace it with a licensed adhan recording before release.';
+
+  @override
+  String get continueAsGuest => 'Continue as guest';
+
+  @override
+  String get signInToAccount => 'Sign in to your account';
+
+  @override
+  String get publicReading => 'Read the Quran';
+
+  @override
+  String get openPublicWebsite => 'Open public website';
+
+  @override
+  String get prayerMuezzin => 'Choose muezzin';
+
+  @override
+  String get notificationPermission => 'Notification permission';
 }

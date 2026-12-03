@@ -481,6 +481,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The update link is not configured. Contact the administrator.'**
   String get updateUnavailable;
+
+  /// No description provided for @enableAllPrayers.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable all prayers'**
+  String get enableAllPrayers;
+
+  /// No description provided for @disableAllPrayers.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable all prayers'**
+  String get disableAllPrayers;
+
+  /// No description provided for @previewAdhan.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview sound'**
+  String get previewAdhan;
+
+  /// No description provided for @exactAlarmPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow exact alarms'**
+  String get exactAlarmPermission;
+
+  /// No description provided for @batteryOptimizationPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow running without battery optimization'**
+  String get batteryOptimizationPermission;
+
+  /// No description provided for @permissionGranted.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed'**
+  String get permissionGranted;
+
+  /// No description provided for @permissionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Permission required'**
+  String get permissionRequired;
+
+  /// No description provided for @requestPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Open permission settings'**
+  String get requestPermission;
+
+  /// No description provided for @voiceMakkah.
+  ///
+  /// In en, this message translates to:
+  /// **'Grand Mosque in Makkah'**
+  String get voiceMakkah;
+
+  /// No description provided for @voiceNabawi.
+  ///
+  /// In en, this message translates to:
+  /// **'Prophet\'s Mosque'**
+  String get voiceNabawi;
+
+  /// No description provided for @voiceAqsa.
+  ///
+  /// In en, this message translates to:
+  /// **'Al-Aqsa Mosque'**
+  String get voiceAqsa;
+
+  /// No description provided for @voiceAbdulBasit.
+  ///
+  /// In en, this message translates to:
+  /// **'Abdul Basit'**
+  String get voiceAbdulBasit;
+
+  /// No description provided for @prayerSoundSampleNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'The bundled audio is a temporary sample; replace it with a licensed adhan recording before release.'**
+  String get prayerSoundSampleNotice;
+
+  /// No description provided for @continueAsGuest.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue as guest'**
+  String get continueAsGuest;
+
+  /// No description provided for @signInToAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to your account'**
+  String get signInToAccount;
+
+  /// No description provided for @publicReading.
+  ///
+  /// In en, this message translates to:
+  /// **'Read the Quran'**
+  String get publicReading;
+
+  /// No description provided for @openPublicWebsite.
+  ///
+  /// In en, this message translates to:
+  /// **'Open public website'**
+  String get openPublicWebsite;
+
+  /// No description provided for @prayerMuezzin.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose muezzin'**
+  String get prayerMuezzin;
+
+  /// No description provided for @notificationPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification permission'**
+  String get notificationPermission;
 }
 
 class _AppLocalizationsDelegate
