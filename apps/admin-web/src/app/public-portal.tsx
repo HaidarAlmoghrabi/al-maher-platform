@@ -6,6 +6,8 @@ import { fetchSurah, QURAN_SURAHS, type QuranSurah } from "./lib/quran";
 import { getNextPrayer, getPrayerDay, type PrayerKey } from "./lib/prayer";
 import { QURAN_RECITERS, quranAudioUrl } from "./lib/quran-audio";
 import { QuranToolsSheet } from "./quran-tools-sheet";
+import { QuranReaderView } from "./quran-reader-view";
+import { useBackNavigation } from "./lib/use-back-navigation";
 import { OFFLINE_WISDOM } from "./lib/wisdom-fallback";
 import type { ThemeMode } from "./lib/use-theme-mode";
 
@@ -71,6 +73,11 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
   const [playing, setPlaying] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
+  useBackNavigation(() => {
+    if (toolsOpen) { setToolsOpen(false); return true; }
+    if (section !== "overview") { setSection("overview"); return true; }
+    return false;
+  }, () => setMessage(isArabic ? "اضغط رجوع مرة أخرى للخروج" : "Press back again to exit"));
   const tRef = useRef(t);
   useEffect(() => {
     tRef.current = t;
@@ -345,7 +352,7 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
             
             <article className="quran-reader">
               <div className="reader-toolbar"><button type="button" className="secondary-button" disabled={surahNumber <= 1} onClick={() => selectSurah(surahNumber - 1)}>›</button>
-                  <button type="button" className="tools-chip" onClick={() => setToolsOpen(true)} aria-haspopup="dialog"><span>{isArabic ? QURAN_SURAHS[surahNumber - 1]?.arabicName : QURAN_SURAHS[surahNumber - 1]?.englishName}</span><small>{reciter.name}</small><i aria-hidden="true">⚙</i></button>
+                  <button type="button" className="tools-chip" onClick={() => setToolsOpen(true)} aria-haspopup="dialog"><span>{isArabic ? QURAN_SURAHS[surahNumber - 1]?.arabicName : QURAN_SURAHS[surahNumber - 1]?.englishName}</span><small>{reciter.name}</small><i aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 6h10v2H4zm12 0h4v2h-4zM4 11h4v2H4zm6 0h10v2H10zM4 16h10v2H4zm12 0h4v2h-4zM14 4h2v6h-2zM8 9h2v6H8zm6 5h2v6h-2z"/></svg></i></button>
                 <button type="button" className="resume-button" onClick={() => {
                   try {
                     const saved = localStorage.getItem("al-maher:quran:bookmark");
@@ -360,11 +367,7 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
                 }}>{t.resumeReading}</button>
                 <button type="button" className="secondary-button" disabled={surahNumber >= 114} onClick={() => selectSurah(surahNumber + 1)}>‹</button>
               </div>
-              {loadingSurah ? <div className="quran-loading">{t.loadingQuran}</div> : surah && <div className="quran-ayahs" style={{ fontSize: `${fontSize}px` }}>
-                <div className="surah-title">{isArabic ? `سورة ${QURAN_SURAHS[surahNumber - 1]?.arabicName ?? surah.name}` : surah.englishName}</div>
-                {surahNumber !== 9 && <div className="basmallah">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>}
-                {surah.ayahs.map((ayah) => <span id={`public-ayah-${ayah.numberInSurah}`} className="quran-ayah" key={ayah.number} onClick={() => localStorage.setItem("al-maher:quran:bookmark", JSON.stringify({ surah: surahNumber, ayah: ayah.numberInSurah }))}>{ayah.text} <b>{ayah.numberInSurah}</b></span>)}
-              </div>}
+              {loadingSurah ? <div className="quran-loading">{t.loadingQuran}</div> : surah && <QuranReaderView surahNumber={surahNumber} surah={surah} fontSize={fontSize} isArabic={isArabic} idPrefix="public-ayah" onBookmark={(ayah) => { try { localStorage.setItem("al-maher:quran:bookmark", JSON.stringify({ surah: surahNumber, ayah })); } catch (error) { console.error(error); } }} onPlay={() => void playSurah()} />}
             </article>
           </div>
           <QuranToolsSheet open={toolsOpen} onClose={() => setToolsOpen(false)} isArabic={isArabic} surahNumber={surahNumber} onSurah={selectSurah} reciterId={reciterId} onReciter={setReciterId} fontSize={fontSize} onFontSize={setFontSize} downloaded={downloaded} onDownload={() => void downloadSurah()} />

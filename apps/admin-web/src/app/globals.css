@@ -359,3 +359,42 @@ body { min-height:100dvh; background:inherit; }
   .shell { padding-bottom:calc(78px + env(safe-area-inset-bottom)); }
   .audio-fab { bottom:calc(88px + env(safe-area-inset-bottom)); }
 }
+
+/* ---- reader toolbar: robust 3-column layout on every screen ---- */
+.reader-toolbar { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:8px 10px; align-items:center; }
+.reader-toolbar > .secondary-button:first-child { order:1; } .reader-toolbar > .tools-chip { order:2; max-width:none; width:100%; min-height:46px; } .reader-toolbar > .secondary-button:last-child { order:3; }
+.reader-toolbar .resume-button { order:4; grid-column:1/-1; margin:0; justify-self:center; padding:7px 16px; border-radius:999px; font-size:12px; }
+.tools-chip i { display:grid; place-items:center; width:34px; height:34px; border-radius:10px; background:rgba(212,175,55,.14); }
+.tools-chip { min-height:46px; cursor:pointer; touch-action:manipulation; }
+/* ---- mushaf-style reading ---- */
+.quran-reader { padding:14px 12px 120px; background:var(--surface); }
+.mushaf-view { max-width:760px; margin:0 auto; }
+.surah-banner { display:grid; grid-template-columns:76px 1fr 76px; align-items:center; gap:8px; margin:6px 0 20px; padding:10px 14px; border:2px double var(--gold); border-radius:16px; background:repeating-linear-gradient(45deg,transparent 0 9px,rgba(212,175,55,.07) 9px 10px),repeating-linear-gradient(-45deg,transparent 0 9px,rgba(212,175,55,.07) 9px 10px),var(--surface2); box-shadow:inset 0 0 0 4px var(--surface),inset 0 0 0 5px rgba(212,175,55,.45); }
+.surah-banner h3 { margin:0; text-align:center; color:var(--gold); font-family:"Amiri Quran","Scheherazade New","Noto Naskh Arabic",serif; font-size:clamp(24px,6vw,34px); font-weight:700; }
+.banner-badge { display:grid; place-items:center; width:70px; height:70px; border:1.5px solid var(--gold); border-radius:50%; background:var(--surface); color:var(--gold); line-height:1.2; }
+.banner-badge small { font-size:10px; color:var(--muted); } .banner-badge b { font-size:19px; }
+.mushaf-view .basmallah { margin:0 0 18px; text-align:center; color:var(--gold-soft); font-family:"Amiri Quran","Scheherazade New","Noto Naskh Arabic",serif; font-size:1.55em; }
+.mushaf { text-align:center; text-align-last:center; line-height:2.25; font-family:"Amiri Quran","Scheherazade New","Noto Naskh Arabic",serif; word-spacing:.08em; }
+.mushaf-ayah { cursor:pointer; border-radius:8px; padding:2px 3px; transition:background-color .15s ease,color .15s ease; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+.mushaf-ayah:hover { color:var(--gold-soft); }
+.mushaf-ayah.selected { background:rgba(212,175,55,.2); color:var(--gold-soft); }
+.ayah-end { display:inline-grid; place-items:center; width:1.35em; height:1.35em; margin-inline:.2em; vertical-align:middle; border:1.5px solid var(--gold); border-radius:50%; color:var(--gold); font-size:.5em; line-height:1; box-shadow:0 0 0 .14em var(--surface),0 0 0 .2em rgba(212,175,55,.55); }
+.ayah-actions { position:sticky; bottom:calc(150px + env(safe-area-inset-bottom)); z-index:3; display:grid; gap:10px; margin-top:18px; padding:12px 14px; border:1px solid var(--gold-soft); border-radius:16px; background:var(--surface2); box-shadow:0 12px 36px rgba(0,0,0,.3); }
+.ayah-actions strong { color:var(--gold); font-size:13px; }
+.ayah-actions div { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+.ayah-actions button { border:1px solid var(--border); border-radius:11px; background:var(--surface); color:inherit; padding:10px 4px; font-size:12px; }
+.ayah-actions button:hover { border-color:var(--gold); color:var(--gold); }
+/* ---- distinctive home calendar ---- */
+.calendar-card { position:relative; overflow:hidden; border:1.5px solid var(--gold-soft); border-radius:28px; padding:20px 18px 16px; background:radial-gradient(circle at 50% -10%,rgba(212,175,55,.22),transparent 55%),repeating-linear-gradient(60deg,transparent 0 22px,rgba(212,175,55,.045) 22px 23px),repeating-linear-gradient(-60deg,transparent 0 22px,rgba(212,175,55,.045) 22px 23px),linear-gradient(160deg,var(--surface2),var(--surface)); }
+.shell.light .calendar-card { background:radial-gradient(circle at 50% -10%,rgba(197,155,39,.2),transparent 55%),repeating-linear-gradient(60deg,transparent 0 22px,rgba(184,146,70,.07) 22px 23px),repeating-linear-gradient(-60deg,transparent 0 22px,rgba(184,146,70,.07) 22px 23px),#fff; }
+.calendar-top { font-size:12px; } .calendar-top .hijri { padding:4px 12px; border:1px solid var(--gold-soft); border-radius:999px; }
+.calendar-main { min-height:0; margin:14px auto 6px; padding:26px 22px 20px; width:min(100%,320px); border:1.5px solid var(--gold-soft); border-radius:160px 160px 22px 22px; background:rgba(0,0,0,.14); box-shadow:inset 0 0 28px rgba(212,175,55,.1); }
+.shell.light .calendar-main { background:rgba(212,175,55,.08); }
+.next-prayer { gap:6px; font-size:14px; } .next-prayer b { font-size:clamp(38px,11vw,54px); font-weight:700; color:var(--gold); text-shadow:0 0 22px rgba(212,175,55,.3); }
+.prayer-strip { display:flex; gap:8px; overflow-x:auto; padding:14px 2px 4px; border-top:0; scrollbar-width:none; }
+.prayer-strip::-webkit-scrollbar { display:none; }
+.prayer { flex:1 0 74px; border-color:var(--border); border-radius:16px; background:rgba(0,0,0,.12); }
+.shell.light .prayer { background:rgba(255,255,255,.7); }
+.prayer.next { background:linear-gradient(160deg,rgba(212,175,55,.28),rgba(212,175,55,.08)); box-shadow:0 0 22px rgba(212,175,55,.22); }
+.prayer.next b { color:var(--gold); }
+@media(max-width:650px) { .prayer-strip { display:flex; } .prayer { flex:1 0 72px; } .surah-banner { grid-template-columns:60px 1fr 60px; padding:8px 10px; } .banner-badge { width:56px; height:56px; } .banner-badge b { font-size:16px; } }
