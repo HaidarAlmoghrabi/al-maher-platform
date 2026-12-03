@@ -398,3 +398,27 @@ body { min-height:100dvh; background:inherit; }
 .prayer.next { background:linear-gradient(160deg,rgba(212,175,55,.28),rgba(212,175,55,.08)); box-shadow:0 0 22px rgba(212,175,55,.22); }
 .prayer.next b { color:var(--gold); }
 @media(max-width:650px) { .prayer-strip { display:flex; } .prayer { flex:1 0 72px; } .surah-banner { grid-template-columns:60px 1fr 60px; padding:8px 10px; } .banner-badge { width:56px; height:56px; } .banner-badge b { font-size:16px; } }
+
+/* ---- single light theme ---- */
+html { background:#F8F6F0; }
+html:has(.shell,.download-shell) { background:#F8F6F0; }
+body { color:#14281D; }
+.shell.light h1,.shell.light .welcome h1 { color:#0B4A39; }
+.shell.light .next-prayer b { text-shadow:none; color:#8A6706; }
+.shell.light .calendar-main { background:linear-gradient(180deg,rgba(212,175,55,.12),rgba(212,175,55,.03)); box-shadow:inset 0 0 24px rgba(184,146,70,.12); }
+.shell.light .prayer.next { background:linear-gradient(160deg,rgba(212,175,55,.3),rgba(212,175,55,.08)); box-shadow:0 6px 18px rgba(184,146,70,.25); }
+.shell.light .surah-banner { background:repeating-linear-gradient(45deg,transparent 0 9px,rgba(184,146,70,.1) 9px 10px),repeating-linear-gradient(-45deg,transparent 0 9px,rgba(184,146,70,.1) 9px 10px),#FBF8EE; }
+.shell.light .tools-chip i,.shell.light .banner-badge { background:#FBF8EE; }
+.shell.light .mushaf-ayah.selected { background:rgba(212,175,55,.28); color:#6B4E04; }
+.shell.light .ayah-actions { box-shadow:0 12px 30px rgba(64,52,28,.18); }
+/* ---- home: shortcuts + footer ---- */
+.home-shortcuts { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:16px; }
+.home-shortcuts button { display:grid; gap:4px; text-align:start; padding:16px; border:1px solid var(--border); border-radius:20px; background:var(--surface); color:inherit; box-shadow:0 10px 28px rgba(64,52,28,.06); transition:transform .18s ease,border-color .18s ease; }
+.home-shortcuts button:hover { transform:translateY(-2px); border-color:var(--gold); }
+.home-shortcuts span { color:var(--gold); font-size:26px; line-height:1; }
+.home-shortcuts strong { font-size:15px; color:#0B4A39; } .home-shortcuts small { color:var(--muted); font-size:12px; }
+.public-footer { display:flex; align-items:center; justify-content:center; gap:12px; margin:8px auto 0; padding:26px 16px 30px; border-top:1px solid var(--border); width:min(100% - 32px,1100px); }
+.public-footer img { object-fit:contain; border-radius:50%; }
+.public-footer strong,.public-footer small { display:block; } .public-footer strong { color:#0B4A39; font-size:14px; } .public-footer small { color:var(--muted); font-size:12px; margin-top:3px; }
+.public-shell .welcome { margin-bottom:8px; }
+@media(max-width:650px) { .public-footer { padding-bottom:calc(104px + env(safe-area-inset-bottom)); } .home-shortcuts { gap:9px; } .home-shortcuts button { padding:13px; } }

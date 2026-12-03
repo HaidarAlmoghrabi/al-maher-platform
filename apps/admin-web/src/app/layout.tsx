@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   title: "الماهر بالقرآن | جامع الإيمان",
   description: "إدارة دورة الماهر بالقرآن - جامع الإيمان، المزرعة",
   manifest: "/manifest.json",
-  appleWebApp: { capable: true, title: "الماهر", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "الماهر", statusBarStyle: "default" },
   icons: {
     icon: [{ url: "/icon-192.png", sizes: "192x192" }, { url: "/icon-512.png", sizes: "512x512" }],
     apple: "/icon-192.png",
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   colorScheme: "only light",
   viewportFit: "cover",
-  themeColor: "#0F2822",
+  themeColor: "#F8F6F0",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

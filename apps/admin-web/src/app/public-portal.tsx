@@ -295,9 +295,8 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
   return (
     <main className={dark ? "shell dark public-shell" : "shell light public-shell"} dir={isArabic ? "rtl" : "ltr"}>
       <header className="public-header">
-        <div className="brand"><Image src="/logo.png" width={52} height={52} alt="" className="logo" /><div><strong>{t.title}</strong><span>{t.mosque}</span></div></div>
+        <div className="brand"><Image src="/logo.png" width={52} height={52} alt="" className="logo" /><div><strong>{t.title}</strong></div></div>
         <div className="public-actions">
-          <button type="button" className="icon-button" aria-label={themeTitle} title={themeTitle} onClick={onToggleTheme}>{themeIcon}</button>
           <button type="button" className="language-button" onClick={onToggleLocale}>{isArabic ? t.englishShort : t.arabicShort}</button>
           <a className="secondary-button public-download-link" href="/download">{t.downloadApp}</a>
           <button type="button" className="secondary-button" onClick={onLogin}>{t.loginToApp}</button>
@@ -305,7 +304,7 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
       </header>
       <section className="public-content">
         <div className="welcome">
-          <div><p className="eyebrow">{t.mosque}</p><h1>{t.publicWelcome}</h1><p>{t.publicDescription}</p></div>
+          <div><h1>{t.publicWelcome}</h1><p>{t.publicDescription}</p></div>
           {installPromptAvailable && <button type="button" className="primary-button public-install-button" onClick={onInstallPwa}>{t.installPwa}</button>}
         </div>
         <nav className="public-tabs" aria-label={t.mainNavigation}>
@@ -338,6 +337,17 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
               </div>
             ))}</div>
           </section>
+          <div className="home-shortcuts">
+            <button type="button" onClick={() => setSection("quran")}><span>۞</span><strong>{t.quran}</strong><small>{t.quranSubtitle}</small></button>
+            <button type="button" onClick={() => {
+              try {
+                const saved = localStorage.getItem("al-maher:quran:bookmark");
+                const bookmark = saved ? JSON.parse(saved) as { surah?: number } : null;
+                if (bookmark?.surah) selectSurah(bookmark.surah);
+              } catch (error) { console.error("Could not restore Quran bookmark:", error); }
+              setSection("quran");
+            }}><span>❖</span><strong>{t.resumeReading}</strong><small>{t.lastQuranBookmark}</small></button>
+          </div>
           <section className="wisdom-card">
             <div><p className="eyebrow">{t.dailyWisdom}</p><blockquote>{isArabic ? wisdom.ar : wisdom.en}</blockquote></div>
             <div className="wisdom-actions">
@@ -378,12 +388,6 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
         </>}
         {section === "settings" && <section className="prayer-settings-card">
           <h2>{t.prayerSettings}</h2>
-          <label className="setting-row"><span>{t.themeMode}</span><select value={themeMode} onChange={(event) => {
-            const value = event.target.value;
-            if (value === "dark" || value === "light" || value === "system") onThemeModeChange(value);
-          }}>
-            <option value="dark">{t.themeDark}</option><option value="light">{t.themeLight}</option><option value="system">{t.themeSystem}</option>
-          </select></label>
           <label className="setting-row"><span>{t.enableAdhan}</span><input type="checkbox" checked={alerts.enabled} onChange={(event) => persistAlerts({ ...alerts, enabled: event.target.checked })} /></label>
           <label className="setting-row"><span>{t.enableNotifications}</span><button type="button" className="secondary-button" onClick={() => void enableNotifications()}>{alerts.notifications ? t.active : t.enableNotifications}</button></label>
           <label className="setting-row"><span>{t.chooseMuezzin}</span><select value={alerts.voice} onChange={(event) => persistAlerts({ ...alerts, voice: event.target.value })}>
@@ -412,6 +416,7 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
           </div>
         </section>
       </div>}
+      <footer className="public-footer"><Image src="/logo.png" width={40} height={40} alt="" /><div><strong>{t.mosque}</strong><small>{t.title}</small></div></footer>
     </main>
   );
 }

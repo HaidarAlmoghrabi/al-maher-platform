@@ -86,9 +86,6 @@ export default function DownloadPage() {
           <button type="button" className="language-button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>
             {locale === "ar" ? t.englishShort : t.arabicShort}
           </button>
-          <button type="button" className="icon-button" aria-label={themeTitle} title={themeTitle} onClick={cycleThemeMode}>
-            {dark ? "☼" : themeMode === "light" ? "☾" : "◐"}
-          </button>
         </div>
         <Image src="/logo.png" width={110} height={110} alt={t.downloadPageTitle} className="download-logo" priority />
         <h1>{t.downloadPageTitle}</h1>

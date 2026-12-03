@@ -955,7 +955,7 @@ export default function Home() {
   const currentWisdom = OFFLINE_WISDOM[(getDayOfYear(now) - 1) % OFFLINE_WISDOM.length];
 
   if (!hasHydrated) {
-    return <main className="shell dark auth-shell"><div className="splash-loader"><Image src="/logo.png" width={112} height={112} alt="" priority /></div></main>;
+    return <main className="shell light auth-shell"><div className="splash-loader"><Image src="/logo.png" width={112} height={112} alt="" priority /></div></main>;
   }
 
   if (!user) {
@@ -996,7 +996,6 @@ export default function Home() {
           <button className="primary-button" disabled={busy}>{busy ? t.loading : t.signIn}</button>
           <div className="auth-controls">
             <button type="button" className="language-button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? t.englishShort : t.arabicShort}</button>
-            <button type="button" className="icon-button" aria-label={themeTitle} title={themeTitle} onClick={cycleThemeMode}>{themeIcon}</button>
           </div>
         </form>
       </main>
@@ -1042,7 +1041,6 @@ export default function Home() {
         <header className="topbar">
           <div className="breadcrumbs">{t.subtitle} <span>·</span> {activeSectionLabel}</div>
           <div className="toolbar">
-            <button className="icon-button" aria-label={themeTitle} title={themeTitle} onClick={cycleThemeMode}>{themeIcon}</button>
             <button className="language-button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? t.englishShort : t.arabicShort}</button>
             <button type="button" className="icon-button" aria-label={t.replayTour} title={t.replayTour} onClick={startTour}>ⓘ</button>
             <div className="avatar">{user.fullName.slice(0, 1)}</div>
