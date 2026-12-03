@@ -55,6 +55,19 @@ function formatTime(date: Date, locale: Locale) {
   }).format(date);
 }
 
+const ICON_PATHS: Record<PrayerKey, string> = {
+  fajr: "M3 18h18M7 18a5 5 0 0 1 10 0M12 6v2M5.6 9.6 7 11M18.4 9.6 17 11",
+  sunrise: "M3 19h18M7 19a5 5 0 0 1 10 0M12 5v6M9.5 7.5 12 5l2.5 2.5",
+  dhuhr: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+  asr: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+  maghrib: "M3 19h18M7 19a5 5 0 0 1 10 0M12 10V5M9.5 8.5 12 11l2.5-2.5",
+  isha: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z",
+};
+
+function PrayerIcon({ id }: { id: PrayerKey }) {
+  return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICON_PATHS[id]} /></svg>;
+}
+
 export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, t, onLogin, onToggleLocale, onToggleTheme, onThemeModeChange, onInstallPwa }: Props) {
   const [section, setSection] = useState<"overview" | "quran" | "settings">("overview");
   const [now, setNow] = useState(() => new Date());
@@ -83,6 +96,7 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
     tRef.current = t;
   }, [t]);
   const isArabic = locale === "ar";
+  const goHome = () => { setSection("overview"); setToolsOpen(false); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const labels = useMemo<Record<PrayerKey, string>>(() => ({
     fajr: t.prayerFajr,
     sunrise: t.prayerSunrise,
@@ -295,7 +309,7 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
   return (
     <main className={dark ? "shell dark public-shell" : "shell light public-shell"} dir={isArabic ? "rtl" : "ltr"}>
       <header className="public-header">
-        <div className="brand"><Image src="/logo.png" width={52} height={52} alt="" className="logo" /><div><strong>{t.title}</strong></div></div>
+        <div className="brand brand-link" role="button" tabIndex={0} aria-label={t.title} onClick={goHome} onKeyDown={(event) => { if (event.key === "Enter") goHome(); }}><Image src="/logo.png" width={52} height={52} alt="" className="logo" /><div><strong>{t.title}</strong></div></div>
         <div className="public-actions">
           <button type="button" className="language-button" onClick={onToggleLocale}>{isArabic ? t.englishShort : t.arabicShort}</button>
           <a className="secondary-button public-download-link" href="/download">{t.downloadApp}</a>
@@ -303,10 +317,7 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
         </div>
       </header>
       <section className="public-content">
-        <div className="welcome">
-          <div><h1>{t.publicWelcome}</h1><p>{t.publicDescription}</p></div>
-          {installPromptAvailable && <button type="button" className="primary-button public-install-button" onClick={onInstallPwa}>{t.installPwa}</button>}
-        </div>
+        
         <nav className="public-tabs" aria-label={t.mainNavigation}>
           {(["overview", "quran", "settings"] as const).map((item) => (
             <button type="button" key={item} className={section === item ? "active" : ""} onClick={() => setSection(item)}>
@@ -316,26 +327,25 @@ export function PublicPortal({ locale, dark, themeMode, installPromptAvailable, 
         </nav>
         {message && <div className="notice" role="status">{message}<button type="button" onClick={() => setMessage("")}>×</button></div>}
         {section === "overview" && <>
-          <section className="calendar-card">
-            <div className="calendar-top"><span className="location">◉ {t.location}</span><span className="hijri">{selectedHijriDate}</span></div>
-            <div className="date-picker-row">
-              <button type="button" className="date-step-button" aria-label={t.previousDay} onClick={() => moveSelectedDate(-1)}>‹</button>
-              <button type="button" className="selected-date-button" onClick={openCalendarPicker}>
-                <span>{new Intl.DateTimeFormat(isArabic ? "ar-SY" : "en-US", { weekday: "long", timeZone: "Asia/Damascus" }).format(selectedDate)}</span>
-                <strong>{selectedDateLabel}</strong>
-                <small>{t.chooseDate}</small>
-              </button>
-              <button type="button" className="date-step-button" aria-label={t.nextDay} onClick={() => moveSelectedDate(1)}>›</button>
-              {!selectedIsToday && <button type="button" className="today-button" onClick={() => setSelectedDate(new Date())}>{t.today}</button>}
+          <section className="prayer-hero">
+            <div className="hero-top"><span className="hero-location">◉ {t.location}</span>{installPromptAvailable && <button type="button" className="hero-install" onClick={onInstallPwa}>{t.installPwa}</button>}</div>
+            <div className="hero-next">
+              <div><small>{t.nextPrayer}</small><strong>{nextPrayer && labels[nextPrayer.key]}</strong></div>
+              <b>{nextPrayer && formatTime(nextPrayer.time, locale)}</b>
             </div>
-            <div className="calendar-main">
-              <span className="next-prayer">{t.nextPrayer}: {nextPrayer && labels[nextPrayer.key]} <b>{countdown}</b></span>
-            </div>
-            <div className="prayer-strip">{(["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"] as PrayerKey[]).map((prayer) => (
-              <div className={`prayer ${selectedIsToday && nextPrayer?.key === prayer ? "next" : ""}`} key={prayer}>
-                <span>{labels[prayer]}</span><b>{formatTime(selectedPrayers[prayer], locale)}</b>
+            <div className="hero-remaining"><span>{isArabic ? "الوقت المتبقي" : "Time remaining"}</span><b>{countdown}</b></div>
+            <div className="prayer-grid">{(["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"] as PrayerKey[]).map((prayer) => (
+              <div className={`prayer-tile ${selectedIsToday && nextPrayer?.key === prayer ? "next" : ""}`} key={prayer}>
+                <span className="tile-label"><PrayerIcon id={prayer} />{labels[prayer]}</span>
+                <b>{formatTime(selectedPrayers[prayer], locale)}</b>
               </div>
             ))}</div>
+            <div className="hero-date">
+              <button type="button" className="hero-step" aria-label={t.previousDay} onClick={() => moveSelectedDate(-1)}>‹</button>
+              <button type="button" className="hero-date-label" onClick={openCalendarPicker}><strong>{selectedHijriDate}</strong><small>{selectedDateLabel}</small></button>
+              <button type="button" className="hero-step" aria-label={t.nextDay} onClick={() => moveSelectedDate(1)}>›</button>
+              {!selectedIsToday && <button type="button" className="hero-today" onClick={() => setSelectedDate(new Date())}>{t.today}</button>}
+            </div>
           </section>
           <div className="home-shortcuts">
             <button type="button" onClick={() => setSection("quran")}><span>۞</span><strong>{t.quran}</strong><small>{t.quranSubtitle}</small></button>

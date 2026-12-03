@@ -1030,7 +1030,7 @@ export default function Home() {
   return (
     <main className={dark ? "shell dark" : "shell light"} dir={locale === "ar" ? "rtl" : "ltr"}>
       <aside className="sidebar">
-        <div className="brand"><Image src="/logo.png" width={52} height={52} alt="" className="logo" /><div><strong>{t.title}</strong><span>{t.mosque}</span></div></div>
+        <div className="brand brand-link" role="button" tabIndex={0} onClick={() => { setSection("overview"); window.scrollTo({ top: 0, behavior: "smooth" }); }} onKeyDown={(event) => { if (event.key === "Enter") setSection("overview"); }}><Image src="/logo.png" width={52} height={52} alt="" className="logo" /><div><strong>{t.title}</strong><span>{t.mosque}</span></div></div>
         <nav aria-label={t.mainNavigation}>
           {nav.map((item) => <button data-tour={item.id === "lessons" ? "lessons" : item.id === "attendance" ? "practice" : item.id === "announcements" ? "announcements" : undefined} className={`nav-item ${section === item.id ? "active" : ""}`} key={item.id} onClick={() => setSection(item.id)}><span className="nav-icon">{navIcons[item.id]}</span>{item.label}</button>)}
         </nav>

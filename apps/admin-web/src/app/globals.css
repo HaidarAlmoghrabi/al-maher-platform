@@ -456,3 +456,28 @@ html,html:has(.shell,.download-shell) { background:#EEF3EE; }
 .shell.light .home-shortcuts span { color:var(--orn); }
 .shell.light .public-footer { border-top-color:rgba(185,138,46,.35); }
 .shell.light .sheet { box-shadow:0 -18px 60px rgba(10,50,40,.22); }
+
+/* ---- home hero: next prayer, remaining time, 3x2 prayer grid ---- */
+.brand-link { cursor:pointer; border-radius:14px; } .brand-link:focus-visible { outline:2px solid var(--gold); outline-offset:4px; }
+.prayer-hero { position:relative; overflow:hidden; display:grid; gap:16px; padding:20px 18px 18px; border:1px solid rgba(232,203,123,.4); border-radius:30px; color:#F4F0E1; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cpath fill='none' stroke='%23ffffff' stroke-opacity='.07' stroke-width='1.2' d='M60 6l10 24 24-10-10 24 24 10-24 10 10 24-24-10-10 24-10-24-24 10 10-24-24-10 24-10-10-24 24 10z'/%3E%3C/svg%3E"),radial-gradient(circle at 90% -10%,rgba(232,203,123,.22),transparent 45%),linear-gradient(165deg,#0F5A48 0%,#0B4538 55%,#08332B 100%); background-size:120px 120px,auto,auto; box-shadow:0 22px 50px rgba(8,51,43,.32); }
+.hero-top { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.hero-location { padding:7px 14px; border:1px solid rgba(255,255,255,.22); border-radius:999px; background:rgba(255,255,255,.08); font-size:13px; }
+.hero-install { border:1px solid rgba(232,203,123,.6); border-radius:999px; background:transparent; color:#E8CB7B; padding:7px 14px; font-size:12px; }
+.hero-next { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; padding:4px 4px 0; }
+.hero-next small { display:block; color:rgba(244,240,225,.75); font-size:15px; margin-bottom:4px; }
+.hero-next strong { display:block; font-size:clamp(34px,10vw,46px); line-height:1.15; }
+.hero-next b { color:#E8CB7B; font-size:clamp(30px,9vw,40px); font-variant-numeric:tabular-nums; }
+.hero-remaining { display:flex; align-items:center; justify-content:space-between; padding:13px 20px; border:1px solid rgba(255,255,255,.28); border-radius:999px; background:rgba(255,255,255,.09); }
+.hero-remaining span { color:rgba(244,240,225,.85); font-size:16px; } .hero-remaining b { font-size:22px; letter-spacing:.04em; font-variant-numeric:tabular-nums; }
+.prayer-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.prayer-tile { display:grid; gap:10px; padding:13px 10px; border:1px solid rgba(255,255,255,.14); border-radius:18px; background:rgba(255,255,255,.07); }
+.tile-label { display:flex; align-items:center; justify-content:space-between; gap:6px; color:rgba(244,240,225,.88); font-size:13px; } .tile-label svg { flex:none; color:#E8CB7B; }
+.prayer-tile b { font-size:18px; font-variant-numeric:tabular-nums; }
+.prayer-tile.next { border-color:#E8CB7B; background:rgba(232,203,123,.18); box-shadow:0 0 22px rgba(232,203,123,.22); }
+.hero-date { display:flex; align-items:center; justify-content:center; gap:10px; padding-top:4px; }
+.hero-step { width:38px; height:38px; flex:none; border:1px solid rgba(255,255,255,.28); border-radius:50%; background:transparent; color:#E8CB7B; font-size:22px; line-height:1; }
+.hero-date-label { display:grid; gap:3px; flex:1; max-width:300px; border:0; background:transparent; color:inherit; text-align:center; }
+.hero-date-label strong { font-size:14px; } .hero-date-label small { color:rgba(244,240,225,.7); font-size:12px; }
+.hero-today { border:1px solid rgba(232,203,123,.6); border-radius:999px; background:transparent; color:#E8CB7B; padding:7px 12px; font-size:12px; }
+.public-shell .public-content { padding-top:18px; }
+@media(max-width:380px) { .tile-label { font-size:12px; } .prayer-tile b { font-size:16px; } .hero-remaining b { font-size:19px; } }
